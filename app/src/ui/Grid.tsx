@@ -3,7 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Icon } from "./Icon";
 import { CHECK, Highlight } from "./Row";
 import { keepFocus, useCmdHeld } from "./keys";
-import { domId, flatten, useGridColumns, useHover, useMetrics, observeRect, ensureVisible } from "./virtual";
+import { domId, flatten, useGridColumns, useHover, useMetrics, observeRect, ensureVisible, useZeroRectHeal } from "./virtual";
 import { clickRow, type Hit, type ListHandle } from "./List";
 import { useLongPress } from "./touch";
 import type { Item } from "./types";
@@ -83,10 +83,13 @@ export const Grid = forwardRef<ListHandle, GridProps>(function Grid({ id, hits, 
     requestAnimationFrame(() => ensureVisible(scroller.current, [domId(id, cursor)]));
   }, [cursor, rows, rowOf, virt, hovered, id]);
 
+  const items = virt.getVirtualItems();
+  useZeroRectHeal(virt, rows.length, items.length);
+
   return (
     <div ref={scroller} className="pal-grid" role="grid" id={id} aria-label={label} aria-activedescendant={hits.length ? domId(id, cursor) : undefined} style={{ "--cols": cols } as CSSProperties}>
       <div className="pal-list__inner" style={{ height: virt.getTotalSize() }}>
-        {virt.getVirtualItems().map((v) => {
+        {items.map((v) => {
           const row = rows[v.index];
           const style = { transform: `translateY(${v.start}px)` };
           if (row.kind === "header") {

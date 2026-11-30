@@ -12,24 +12,53 @@ export const SHOWN_EVENT = "pal:shown";
  * WebKit holds those callbacks while the panel is hidden (it is kept alive
  * at alpha 0 between shows), so a list that changed while hidden could keep
  * a stale or zero rect and render no rows although the footer counted hits.
- * Re-read on every show and when the document becomes visible again.
+ * Re-read on every show and when the document becomes visible again, and
+ * by `useZeroRectHeal` whenever a list with rows drew none.
  */
-export const observeRect: (instance: Virtualizer<HTMLDivElement, Element>, cb: (rect: { width: number; height: number }) => void) => void | (() => void) = (instance, cb) => {
+type Virt = Virtualizer<HTMLDivElement, Element>;
+const rereads = new WeakMap<Virt, () => { width: number; height: number } | undefined>();
+
+export const observeRect: (instance: Virt, cb: (rect: { width: number; height: number }) => void) => void | (() => void) = (instance, cb) => {
   const stop = observeElementRect(instance, cb);
   const again = () => {
     const el = instance.scrollElement;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    cb({ width: Math.round(r.width), height: Math.round(r.height) });
+    const rect = { width: Math.round(r.width), height: Math.round(r.height) };
+    cb(rect);
+    return rect;
   };
+  rereads.set(instance, again);
   window.addEventListener(SHOWN_EVENT, again);
   document.addEventListener("visibilitychange", again);
   return () => {
     stop?.();
+    rereads.delete(instance);
     window.removeEventListener(SHOWN_EVENT, again);
     document.removeEventListener("visibilitychange", again);
   };
 };
+
+/** Dispatched on `window` with a line for pal's log (main.tsx), for what a release build cannot show in devtools. */
+export const DIAG_EVENT = "pal:diag";
+
+/**
+ * The virtualiser draws no rows at all while its rect's height is 0
+ * (virtual-core's `calculateRange`), so a rect WebKit never updated left
+ * the panel's root empty under 253 hits on every show. A list with rows
+ * and nothing drawn reads the DOM's rect again; one that is 0 there too is
+ * logged, once per spell.
+ */
+export function useZeroRectHeal(virt: Virt, count: number, drawn: number) {
+  const told = useRef(false);
+  useLayoutEffect(() => {
+    if (!count || drawn) { told.current = false; return; }
+    const rect = rereads.get(virt)?.();
+    if (rect?.height || told.current) return;
+    told.current = true;
+    window.dispatchEvent(new CustomEvent(DIAG_EVENT, { detail: `list drew 0 of ${count} rows: scroller ${rect ? `${rect.width}x${rect.height}` : "missing"}, page ${document.visibilityState}` }));
+  });
+}
 
 export type FlatRow<T> =
   | { kind: "header"; title: string; count: number }

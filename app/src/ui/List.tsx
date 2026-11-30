@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useMemo,
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Row } from "./Row";
 import { isMac, useCmdHeld } from "./keys";
-import { domId, flatten, useHover, useMetrics, observeRect, ensureVisible } from "./virtual";
+import { domId, flatten, useHover, useMetrics, observeRect, ensureVisible, useZeroRectHeal } from "./virtual";
 import { useLongPress } from "./touch";
 import type { Item, Match } from "./types";
 
@@ -88,6 +88,7 @@ export const List = forwardRef<ListHandle, ListProps>(function List({ id, hits, 
 
   // The cursor's box, for a design that draws one highlight gliding between rows (`--pal-cursor-glide`, ui.css); hidden otherwise.
   const items = virt.getVirtualItems(); // first: it brings `measurementsCache` up to date for this render's sizes
+  useZeroRectHeal(virt, rows.length, items.length);
   const at = rowOf[cursor];
   const glide = at !== undefined ? virt.measurementsCache[at] : undefined;
 
