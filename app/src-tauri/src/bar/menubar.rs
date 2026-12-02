@@ -2,8 +2,11 @@
 //! on the main thread as `tray.rs` builds pal's own. The strip is the
 //! prerendered glyph (`glyph.rs`, a template image unless the item has a
 //! colour of its own, a `badge_color` or an image icon) with `title`, the
-//! segments and a count badge joined into the title text; a hidden item is
-//! `remove_tray_by_id` (no slot), not `set_visible`. What the look can do
+//! segments and a count badge joined into the title text; a hidden item
+//! keeps its status item, made invisible (`NSStatusItem.visible`, [`show`]:
+//! tray-icon's `set_visible(false)` destroys it), so showing it again
+//! creates nothing: AppKit has deadlocked creating one (watchdog.rs). An
+//! item that is gone is `remove_tray_by_id`. What the look can do
 //! here (`[bar.menubar]`, `Draw::look`): the title is a plain `NSString`
 //! (tray-icon 0.24.2 `set_title` is `button.setTitle`, no attributes), so
 //! `size` (`icon_size`, `text_size`), `font`, `width`, `opacity` and
@@ -49,6 +52,7 @@ struct Icon {
     /// The item's `order`, then the part's place in it ([`Draw::parts`]).
     rank: (i64, usize),
     draw: Draw,
+    hidden: bool,
 }
 
 /// The item key and the segment of a status item's key (`<key>#<segment>`).
@@ -350,8 +354,30 @@ fn on_event(app: &AppHandle, part: &str, ev: TrayIconEvent) {
     }
 }
 
-/// On the main thread: the status items of `key`, one per part ([`Draw::parts`]); the parts it no longer has removed.
+/// Whether the status item `id` is drawn; hidden, it keeps its place.
+fn show(app: &AppHandle, id: &str, visible: bool) {
+    #[cfg(target_os = "macos")]
+    if let Some(tray) = app.tray_by_id(id) {
+        let _ = tray.with_inner_tray_icon(move |t| {
+            if let Some(item) = t.ns_status_item() {
+                item.setVisible(visible);
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, id, visible);
+}
+
+/// On the main thread: the status items of `key`, one per part ([`Draw::parts`]); the parts it no longer has removed, all of them hidden while the item is.
 fn apply_parts(app: &AppHandle, key: &str, draw: Option<Draw>) {
+    if draw.as_ref().is_some_and(|d| d.item.hidden) {
+        let ids: Vec<String> = lock(&ICONS).iter_mut().filter(|(k, i)| split_part(k).0 == key && !i.hidden).map(|(_, i)| { i.hidden = true; i.id.clone() }).collect();
+        if !ids.is_empty() {
+            ids.iter().for_each(|id| show(app, id, false));
+            eprintln!("bar\tmenubar\t{key}\thidden");
+        }
+        return;
+    }
     let parts: Vec<(String, usize, Draw)> = draw
         .filter(|d| !d.item.hidden)
         .map(|d| d.parts().into_iter().enumerate().map(|(i, (seg, d))| (seg.map_or_else(|| key.to_string(), |s| format!("{key}#{s}")), i, d)).collect())
@@ -367,9 +393,9 @@ fn apply_parts(app: &AppHandle, key: &str, draw: Option<Draw>) {
 
 /// On the main thread: create, update or remove the icon for `key`.
 fn apply_now(app: &AppHandle, key: &str, place: usize, draw: Option<Draw>) {
-    let existing = lock(&ICONS).get(key).map(|i| (i.id.clone(), i.rank, i.draw.clone()));
+    let existing = lock(&ICONS).get(key).map(|i| (i.id.clone(), i.rank, i.draw.clone(), i.hidden));
     let Some(draw) = draw.filter(|d| !d.item.hidden) else {
-        if let Some((id, _, _)) = existing {
+        if let Some((id, ..)) = existing {
             app.remove_tray_by_id(&id);
             lock(&ICONS).remove(key);
             eprintln!("bar\tmenubar\t{key}\tremoved");
@@ -377,7 +403,14 @@ fn apply_now(app: &AppHandle, key: &str, place: usize, draw: Option<Draw>) {
         return;
     };
     match existing {
-        Some((id, rank, last)) if rank == (draw.order, place) => {
+        Some((id, rank, last, hidden)) if rank == (draw.order, place) => {
+            if hidden {
+                show(app, &id, true);
+                if let Some(i) = lock(&ICONS).get_mut(key) {
+                    i.hidden = false;
+                }
+                eprintln!("bar\tmenubar\t{key}\tshown");
+            }
             if last == draw {
                 return;
             }
@@ -412,7 +445,7 @@ fn apply_now(app: &AppHandle, key: &str, place: usize, draw: Option<Draw>) {
             }
         }
         other => {
-            if let Some((id, _, _)) = other {
+            if let Some((id, ..)) = other {
                 app.remove_tray_by_id(&id);
                 lock(&ICONS).remove(key);
             }
@@ -420,7 +453,7 @@ fn apply_now(app: &AppHandle, key: &str, place: usize, draw: Option<Draw>) {
                 Ok(id) => {
                     eprintln!("bar\tmenubar\t{key}\tcreated\t{}", title_text(&draw));
                     let rank = (draw.order, place);
-                    lock(&ICONS).insert(key.to_string(), Icon { id, rank, draw });
+                    lock(&ICONS).insert(key.to_string(), Icon { id, rank, draw, hidden: false });
                     // The new icon landed leftmost: rebuild the ones that belong to its left, rightmost first, on the next turn of the loop, so the add itself returns at once.
                     let lower: Vec<String> = lock(&ICONS).iter().filter(|(k, i)| k.as_str() != key && i.rank < rank).map(|(k, _)| k.clone()).collect();
                     if !lower.is_empty() {
@@ -444,7 +477,10 @@ fn rebuild(app: &AppHandle, mut keys: Vec<String>) {
         app.remove_tray_by_id(&i.id);
         match build(app, &k, &i.draw) {
             Ok(id) => {
-                lock(&ICONS).insert(k, Icon { id, rank: i.rank, draw: i.draw });
+                if i.hidden {
+                    show(app, &id, false);
+                }
+                lock(&ICONS).insert(k, Icon { id, ..i });
             }
             Err(e) => eprintln!("bar\tmenubar\t{k}\trebuild failed\t{e}"),
         }
@@ -478,7 +514,7 @@ impl Target for MenuBar {
         // The item's own status item, else its first segment's.
         let id = {
             let icons = lock(&ICONS);
-            icons.get(key).or_else(|| icons.iter().filter(|(k, _)| split_part(k).0 == key).min_by_key(|(_, i)| i.rank).map(|(_, i)| i))?.id.clone()
+            icons.get(key).or_else(|| icons.iter().filter(|(k, _)| split_part(k).0 == key).min_by_key(|(_, i)| i.rank).map(|(_, i)| i)).filter(|i| !i.hidden)?.id.clone()
         };
         let rect = app.tray_by_id(&id)?.rect().ok().flatten()?;
         Some(logical(app, &rect))

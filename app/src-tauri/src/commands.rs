@@ -594,14 +594,20 @@ pub fn restart(app: &AppHandle) -> Result<(), String> {
         crate::quit(app);
         return Ok(());
     }
+    spawn_relauncher()?;
+    crate::quit(app);
+    Ok(())
+}
+
+/// Start the shell that waits for this process to be gone and launches pal again ([`relaunch_script`]).
+pub fn spawn_relauncher() -> Result<(), String> {
     let exe = autostart::program().ok_or("no path to this binary")?;
     let script = relaunch_script(std::process::id(), &exe, bundle_of(&exe).as_deref(), &autostart::carried_env());
     eprintln!("restart\t{}", script.lines().last().unwrap_or_default());
     std::os::unix::process::CommandExt::process_group(std::process::Command::new("sh").arg("-c").arg(&script).stdin(std::process::Stdio::null()), 0)
         .spawn()
-        .map_err(|e| format!("could not start the relaunch helper: {e}"))?;
-    crate::quit(app);
-    Ok(())
+        .map(drop)
+        .map_err(|e| format!("could not start the relaunch helper: {e}"))
 }
 
 // ---- pick --------------------------------------------------------------------
