@@ -73,7 +73,7 @@ cannot be driven).
 | `power` | `on` true/false, `busy` (waking) | `set(on)` |
 | `inputs` | `list: { id, name, icon? }[]`, `current` id | `set(id)` |
 | `outputs` | where the sound plays: `list: { id, name, icon? }[]`, `current` id, `reconnect` (the provider can move the sound away and back) | `set(id)`, `reconnect()` |
-| `player` | `state` (playing/paused/stopped), `title`, `artist`, `album`, `artwork` (url or `data:`), `app`, `position` + `at` (unix ms the position was read), `duration`, `palette` (the provider's own Now Playing palette), `item` (its own bar item for this playback, when it has one), `same` (bundle ids it duplicates on the system's list) | `play_pause`, `next`, `previous`, `seek(seconds)` |
+| `player` | `state` (playing/paused/stopped), `title`, `artist`, `album`, `artwork` (url or `data:`), `app`, `position` + `at` (unix ms the position was read), `duration`, `palette` (the provider's own Now Playing palette), `item` (its own bar item for this playback, when it has one), `same` (bundle ids it duplicates on the system's list, or `ext:<key>` for another extension's player) | `play_pause`, `next`, `previous`, `seek(seconds)` |
 
 Every state also carries the provider's `device` (its device's name,
 "75\" Neo QLED") for the slot's tooltip and the group editor (as built:
@@ -181,7 +181,11 @@ UI first: the page is the way to make a group; the file mirrors it.
 - `media` adds every `controls.all("player")` to its list, ahead of
   the system's players. A provider's `same` bundle ids drop the system's
   row for the same playback (Spotify through its Web API and the
-  Spotify app on the Mac are one).
+  Spotify app on the Mac are one). `ext:<key>` names another
+  extension's player instead: one that sees every device (Now playing,
+  over Wisp's Now API) says `ext:spotify` on a Spotify session, media
+  lists that playback once, and the Spotify extension's own item and Now
+  row step aside while the naming player's item shows the same title.
 - **Bar items stay as they are.** Spotify's item draws the lyric line
   on the strip on each line's timestamp, keeps a paused track muted
   ("held"), and its popover is the compact lyrics view with the queue's

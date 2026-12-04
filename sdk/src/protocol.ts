@@ -1009,7 +1009,7 @@ export type InputsState = ControlBase & { list?: ControlInput[]; current?: strin
 export type ControlOutput = { id: string; name: string; icon?: Icon };
 /** `outputs`: where the device's sound plays, which one now, and `reconnect` when the provider can move it away and back (what wakes a soundbar gone quiet). */
 export type OutputsState = ControlBase & { list?: ControlOutput[]; current?: string; reconnect?: boolean };
-/** `player`: what plays. `position` is seconds as of `at` (unix ms); `palette` the provider's own Now Playing palette; `item` the provider's own bar item for this playback (media's item skips the player while that one is on a strip); `same` the bundle ids of the system's players that show the same playback (media drops those rows). */
+/** `player`: what plays. `position` is seconds as of `at` (unix ms); `palette` the provider's own Now Playing palette; `item` the provider's own bar item for this playback (media's item skips the player while that one is on a strip); `same` what else shows the same playback: the bundle ids of the system's players (media drops those rows), or `ext:<key>` for another extension's player (media drops that one on the same title, and its own item may step aside). */
 export type PlayerState = ControlBase & {
   state?: "playing" | "paused" | "stopped";
   title?: string;
@@ -1027,6 +1027,7 @@ export type PlayerState = ControlBase & {
   item?: string;
   /** The provider has its own row in the root's Now section for this playback (Spotify's): `media`'s Now row leaves it out. */
   now?: boolean;
+  /** The same playback shown elsewhere: a system player's bundle id (`com.spotify.client`), or `ext:<key>`, another extension's player (Now playing's Spotify session names `ext:spotify`). */
   same?: string[];
 };
 export type ControlStates = { volume: VolumeState; power: PowerState; inputs: InputsState; outputs: OutputsState; player: PlayerState };

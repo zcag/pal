@@ -1508,7 +1508,7 @@ is also a consumer (the usual case) behaves as it did alone.
 | `power` | `on`, `busy` (waking or going to sleep) | `set(on)` |
 | `inputs` | `list: { id, name, icon? }[]`, `current` | `set(id)` |
 | `outputs` | where the sound plays: `list: { id, name, icon? }[]` (a TV's speakers, a soundbar, Q-Symphony), `current`, `reconnect` (true: the provider can move the sound away and back, what wakes a soundbar gone quiet) | `set(id)`, `reconnect()` |
-| `player` | `state` (`playing`/`paused`/`stopped`), `title`, `artist`, `album`, `artwork` (a url or `data:`), `app`, `position` (s) with `at` (unix ms it was read), `duration`, `palette` (your own Now Playing palette), `item` (your own bar item showing it), `now` (true: you have your own row in the root's Now section for it), `same` (bundle ids of the system's players showing the same playback) | `play_pause`, `next`, `previous`, `seek(seconds)` |
+| `player` | `state` (`playing`/`paused`/`stopped`), `title`, `artist`, `album`, `artwork` (a url or `data:`), `app`, `position` (s) with `at` (unix ms it was read), `duration`, `palette` (your own Now Playing palette), `item` (your own bar item showing it), `now` (true: you have your own row in the root's Now section for it), `same` (bundle ids of the system's players showing the same playback, or `ext:<key>`: another extension's player, which media then lists once and whose own item steps aside) | `play_pause`, `next`, `previous`, `seek(seconds)` |
 
 Every state also takes `device`, the name of the thing it controls
 ("75\" Neo QLED"): a part drawn for another device says whose it is.
