@@ -146,7 +146,7 @@ pal-panel { height: 100%; }
 @keyframes pal-drop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
 `;
 
-const BAR_CSS = "position: fixed; top: 0; left: 0; right: 0; border-top: env(safe-area-inset-top, 0px) solid transparent; z-index: 2147483500;";
+const BAR_CSS = "position: fixed; top: 0; left: 0; right: 0; box-sizing: content-box; border-top: env(safe-area-inset-top, 0px) solid transparent; z-index: 2147483500;";
 
 function start(script: HTMLScriptElement | undefined, server: string): PalApi {
   const data = script?.dataset ?? {};
