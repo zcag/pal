@@ -20,10 +20,10 @@ matches it, and does the rest itself:
   behind it. Its height is published on `<html>` as `--pal-bar-h` (0px
   while it is not shown), and `<html>` has the class `pal-bar` while it is,
   so the page reserves the room: `body { padding-top: var(--pal-bar-h, 0px); }`.
-  On a phone with `viewport-fit=cover` the strip sits just under the
-  status bar (`top: env(safe-area-inset-top)`), and `--pal-bar-h` stays the
-  strip's own height: a page that pads its own header by the safe area
-  keeps doing so, and its content starts right under the strip.
+  On a phone with `viewport-fit=cover` the bar's background also fills the
+  status bar's area and the strip sits just under it, while `--pal-bar-h`
+  stays the strip's own height: a page that pads its own header by the
+  safe area keeps doing so, and its content starts right under the strip.
 - **The panel** in an overlay: a scrim, the panel in a dialog, focus moved
   into it and back where it was when it closes; Escape, a click on the
   scrim, or a pick that would hide pal closes it.

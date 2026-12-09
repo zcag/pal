@@ -146,7 +146,7 @@ pal-panel { height: 100%; }
 @keyframes pal-drop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
 `;
 
-const BAR_CSS = "position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 2147483500;";
+const BAR_CSS = "position: fixed; top: 0; left: 0; right: 0; border-top: env(safe-area-inset-top, 0px) solid transparent; z-index: 2147483500;";
 
 function start(script: HTMLScriptElement | undefined, server: string): PalApi {
   const data = script?.dataset ?? {};
@@ -181,7 +181,7 @@ function start(script: HTMLScriptElement | undefined, server: string): PalApi {
 
   const root = document.documentElement;
   const fit = new ResizeObserver(() => {
-    const h = bar?.isConnected && !place ? bar.offsetHeight : 0;
+    const h = bar?.isConnected && !place ? bar.clientHeight : 0;
     root.style.setProperty("--pal-bar-h", `${h}px`);
     root.classList.toggle("pal-bar", h > 0);
   });
