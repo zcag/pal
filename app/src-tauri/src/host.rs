@@ -268,7 +268,10 @@ impl Host {
         eprintln!("host\tspawn\t{} {} {}\t{:.1}ms since start", layout.bun.display(), layout.host.display(), layout.roots.iter().map(|r| r.display().to_string()).collect::<Vec<_>>().join(" "), crate::since_start_ms());
         // Without --no-install Bun fetches any unresolved bare import from npm
         // at load time; an extension's typo would pull arbitrary code.
+        // Bun's own CA list leaves out certificates only the OS trusts (a
+        // self-hosted or company CA); --use-system-ca reads the OS store.
         let mut child = Command::new(&layout.bun)
+            .arg("--use-system-ca")
             .arg("run")
             .arg("--no-install")
             .arg(&layout.host)

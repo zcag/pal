@@ -6,6 +6,7 @@
 - **A site asks before it shows pal**: the first time a page with the tag opens, Settings › General › Remote lists it with Allow and Deny, instead of you copying its address in.
 - **pal takes on the site's look**: a page sets pal's theme tokens (`--pal-accent`, `--pal-bg`, `--pal-font-ui`, the radii…) in its own CSS, light and dark, and pal's bar and panel on it match and follow the page's theme flips; `pal.theme({...})` does it from code.
 - **Which bar items show on a site**: a right-click on the bar there picks them for that device; each allowed site also has its own default in Settings.
+- **Extensions trust the certificates your system trusts**: a service behind your own or your company's certificate authority (an `https://` address on your home network) no longer fails with "unable to get local issuer certificate".
 
 ## 0.18.11 · 2026-11-16
 
