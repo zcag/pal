@@ -41,8 +41,8 @@ export function parseProcStat(text: string): ProcStat | undefined {
 
 /** /proc counts CPU time in USER_HZ ticks, 100 a second on every Linux the kernel ABI promises. */
 const TICKS_PER_S = 100;
-/** The shortest window a share is taken over: one tick is 4% of it. */
-const WINDOW_MS = 250;
+/** The shortest window a share is taken over: one tick is 4% of it. A listing with no earlier snapshot waits exactly this long after its baseline, which is kept for the next. */
+export const WINDOW_MS = 250;
 /** Older than this, a snapshot says nothing about now. */
 const STALE_MS = 60_000;
 
@@ -79,8 +79,10 @@ async function linuxProcesses(): Promise<Proc[]> {
   recent = recent.filter((s) => t - s.at < STALE_MS);
   let before = recent.findLast((s) => t - s.at >= WINDOW_MS);
   if (!before) {
+    const fresh = !recent.length;
     before = recent[0] ?? (await snapshot());
-    await Bun.sleep(Math.max(0, WINDOW_MS - (performance.now() - before.at)));
+    if (fresh) recent = [before];
+    await Bun.sleep(fresh ? WINDOW_MS : Math.max(0, WINDOW_MS - (performance.now() - before.at)));
   }
   const now = await snapshot();
   recent = [...recent.filter((s) => s.at >= before.at), now].sort((a, b) => a.at - b.at).slice(-8);
