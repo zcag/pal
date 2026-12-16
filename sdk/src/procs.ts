@@ -85,7 +85,7 @@ async function linuxProcesses(): Promise<Proc[]> {
     await Bun.sleep(fresh ? WINDOW_MS : Math.max(0, WINDOW_MS - (performance.now() - before.at)));
   }
   const now = await snapshot();
-  recent = [...recent.filter((s) => s.at >= before.at), now].sort((a, b) => a.at - b.at).slice(-8);
+  recent = [before, ...[...recent.filter((s) => s.at > before.at), now].sort((a, b) => a.at - b.at).slice(-7)];
   return cpuShares(before, now, await pageKiB);
 }
 
