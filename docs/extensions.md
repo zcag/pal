@@ -2079,8 +2079,11 @@ The helpers the bundled extensions share, on the same import (`sdk/src/rows.ts`,
   timedOut }`, killed after `ms` (`EXEC_MS`, 10 s); `run(argv, opts)`:
   stdout, or a throw with stderr, the exit code, or "<program> did not
   finish in N s". `listProcesses()`: the process table as `Proc[]` (`pid`,
-  `ppid`, `uid`, `cpu`, `rss` in KiB, `comm`, `name`) from one `ps`
-  (`PS_ARGV`, `parsePs(out)`); what Processes lists and Stats ranks.
+  `ppid`, `uid`, `cpu`, `rss` in KiB, `comm`, `name`); what Processes
+  lists and Stats ranks. `cpu` is recent use (100 = one core): on macOS
+  one `ps` (`PS_ARGV`, `parsePs(out)`); on Linux `/proc`, the CPU time
+  each process used since an earlier call (or over a fresh quarter
+  second), because Linux ps averages over a process's whole life.
 - Tokens: `parseToken(out, now?)`: the bearer token a command printed (a
   bare line, or JSON with `access_token` and its expiry) and when it stops
   being good; `mintToken(command, now?)` runs it through `sh -c`, a

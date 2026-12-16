@@ -1,6 +1,6 @@
 // The helpers the bundled extensions share through `@zcag/pal`: text.ts,
-// clock.ts's ago, rows.ts, api.ts's tilde, png.ts, exec.ts, token.ts,
-// image.ts. The
+// clock.ts's ago, rows.ts, api.ts's tilde, png.ts, exec.ts, procs.ts,
+// token.ts, image.ts. The
 // expectations are the ones the extensions' own copies carried before the
 // helpers moved here (polish round 3), so a move is proven equivalent.
 import { afterAll, describe, expect, test } from "bun:test";
@@ -9,6 +9,7 @@ import { ago, parseDuration } from "../../sdk/src/clock.ts";
 import { EXEC_MS, exec, run } from "../../sdk/src/exec.ts";
 import { IMAGE_MISS_TTL, forgetImages, imageData } from "../../sdk/src/image.ts";
 import { pngSize } from "../../sdk/src/png.ts";
+import { cpuShares, parseProcStat, type Snapshot } from "../../sdk/src/procs.ts";
 import { HINT_GLYPH, column, failed, hint, keyHint, keycap, row, text, toast } from "../../sdk/src/rows.ts";
 import { bytes, errorMessage, mdEscape, oneLine, slug, truncate, wellFormedJson } from "../../sdk/src/text.ts";
 import { BARE_TOKEN_TTL, EXPIRY_MARGIN, TokenError, mintToken, parseToken } from "../../sdk/src/token.ts";
@@ -146,6 +147,23 @@ describe("exec", () => {
     await expect(run(["sh", "-c", "exit 4"])).rejects.toThrow("sh exited 4");
     await expect(run(["sleep", "5"], { ms: 50 })).rejects.toThrow("sleep did not finish in 0 s");
     expect(EXEC_MS).toBe(10_000);
+  });
+});
+
+describe("procs", () => {
+  const stat = (pid: number, comm: string, ticks: number, start: number) => `${pid} (${comm}) S 1 ${pid} ${pid} 0 -1 4194560 0 0 0 0 ${ticks} 0 0 0 20 0 1 0 ${start} 12345678 300 18446744073709551615`;
+  const snap = (at: number, entries: [number, string, number, number][]): Snapshot =>
+    ({ at, procs: new Map(entries.map(([pid, comm, ticks, start]) => [pid, { ...parseProcStat(stat(pid, comm, ticks, start))!, uid: 1000 }])) });
+
+  test("parseProcStat: a comm with spaces and parentheses, ticks, start, rss; junk is nothing", () => {
+    expect(parseProcStat(stat(42, "tmux: server (1)", 70, 900))).toEqual({ ppid: 1, ticks: 70, start: 900, rssPages: 300, comm: "tmux: server (1)" });
+    expect(parseProcStat("garbage")).toBeUndefined();
+  });
+
+  test("cpuShares: ticks since the earlier snapshot over the window; a newborn or a reused pid counts only its own, never a lifetime average", () => {
+    const before = snap(0, [[1, "busy", 1000, 5], [2, "idle", 400, 5], [3, "old", 9000, 5]]);
+    const now = snap(2000, [[1, "busy", 1300, 5], [2, "idle", 400, 5], [3, "reused", 20, 700], [4, "ps", 1, 900]]);
+    expect(cpuShares(before, now, 4).map((p) => [p.name, p.cpu, p.rss])).toEqual([["busy", 150, 1200], ["idle", 0, 1200], ["reused", 10, 1200], ["ps", 0.5, 1200]]);
   });
 });
 
