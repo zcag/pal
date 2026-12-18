@@ -1550,7 +1550,9 @@ asker's error. The host warns when the manifest and the code disagree
 - `controls.all(control)`: every provider's state, grouped or not.
   A `player` naming its own bar item (`item: "playing"`) is answered
   with `item_shown`, whether that item is on a strip now (enabled, aimed
-  somewhere, not held off, its last render not hidden): `media`'s item
+  somewhere, not held off, its last render not hidden), and that item
+  going on or off a strip is a change of the player like a publish
+  (`onChange` fires at once): `media`'s item
   skips such a player, so a playback is never on the bar twice and a
   bespoke item (Spotify's lyric line) is never replaced. `media`'s
   Now row lists every playing player, published ones first, except one

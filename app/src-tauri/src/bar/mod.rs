@@ -897,6 +897,7 @@ fn forget(app: &AppHandle, key: &str) {
         target(kind).remove(app, key);
     }
     popover::on_item_gone(app, key);
+    crate::controls::item_synced(app, key);
 }
 
 /// Every pal item off every target: quit.
@@ -1145,6 +1146,7 @@ fn sync(app: &AppHandle, key: &str) {
         target(kind).apply(app, key, draw.as_ref());
     }
     write_feed(app);
+    crate::controls::item_synced(app, key);
 }
 
 /// Every item again: the config changed, sketchybar came or went.

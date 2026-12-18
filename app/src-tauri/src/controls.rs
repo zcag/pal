@@ -23,6 +23,8 @@ const RUN_TIMEOUT: Duration = Duration::from_secs(14);
 #[derive(Default)]
 pub struct Live {
     table: Mutex<Table>,
+    /// Each bar item's `item_shown` as last told, so only a flip is fanned out.
+    shown: Mutex<BTreeMap<String, bool>>,
 }
 
 pub fn install(app: &AppHandle) {
@@ -129,6 +131,25 @@ pub fn call(app: &AppHandle, func: &str, params: Value) -> Result<Value, String>
     }
 }
 
+/// A bar item was drawn again: when it went on or off a strip, the player
+/// naming it as its `item` changed for everyone listening (`media` steps
+/// its item aside, `appletv` drops its title) at once, not at their next
+/// render.
+pub fn item_synced(app: &AppHandle, key: &str) {
+    let Some(live) = app.try_state::<Live>() else { return };
+    let on = item_shown(app, key);
+    if lock(&live.shown).insert(key.to_string(), on) == Some(on) {
+        return;
+    }
+    let g = groups(app);
+    let change = with(app, |t| t.item_moved(&g, key));
+    fan_out(app, change.into_iter().collect());
+}
+
+fn item_shown(app: &AppHandle, key: &str) -> bool {
+    settings::config(app).bar.draws(key) && crate::bar::entry(app, key).is_some_and(|e| !e.held) && crate::bar::drawn(app, key).is_some_and(|i| !i.hidden)
+}
+
 /// A player naming its provider's own bar item (`item`) gets `item_shown`:
 /// whether that item is on a strip now (enabled, aimed somewhere, not held
 /// off by a state, its last render not hidden). `media`'s item skips such a
@@ -139,10 +160,7 @@ fn shown(app: &AppHandle, mut v: Value) -> Value {
         (Some(k), Some(i)) => crate::bar::key_of(k, i),
         _ => return v,
     };
-    let on = settings::config(app).bar.draws(&key)
-        && crate::bar::entry(app, &key).is_some_and(|e| !e.held)
-        && crate::bar::drawn(app, &key).is_some_and(|i| !i.hidden);
-    v["item_shown"] = Value::Bool(on);
+    v["item_shown"] = Value::Bool(item_shown(app, &key));
     v
 }
 

@@ -188,6 +188,12 @@ impl Table {
         vec![group.and_then(|g| g.binding(control)).unwrap_or(caller).to_string()]
     }
 
+    /// The change for the player that names `item` (`extension/id`) as its own bar item: that item went on or off a strip, so its `item_shown` moved.
+    pub fn item_moved(&self, groups: &BTreeMap<String, Group>, item: &str) -> Option<Change> {
+        let (key, _) = self.published.iter().find(|((k, c), s)| c == "player" && s.get("item").and_then(Value::as_str).is_some_and(|i| format!("{k}/{i}") == item))?.0;
+        Some(Change { control: "player".into(), provider: key.clone(), keys: affected(groups, key) })
+    }
+
     /// Every key published, with what (Settings › Groups names devices by it).
     pub fn snapshot(&self) -> BTreeMap<String, BTreeMap<String, Value>> {
         let mut out: BTreeMap<String, BTreeMap<String, Value>> = BTreeMap::new();
@@ -291,6 +297,9 @@ mod tests {
         assert_eq!(t.all("volume").len(), 1);
         assert_eq!(t.forget(&g, "samsungtv").len(), 1);
         assert!(t.all("volume").is_empty());
+        t.publish(&g, "now", "player", st(json!({ "state": "playing", "item": "playing" }))).unwrap();
+        assert_eq!(t.item_moved(&g, "now/playing").map(|c| c.provider), Some("now".into()), "a player hears its own item go on or off a strip");
+        assert!(t.item_moved(&g, "media/now-playing").is_none());
     }
 
     #[test]
