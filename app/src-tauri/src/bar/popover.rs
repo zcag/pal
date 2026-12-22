@@ -734,16 +734,30 @@ pub fn is_visible(app: &AppHandle) -> bool {
 }
 
 /// The item rendered again while its popover shows: the page gets the
-/// new state and replaces its level in place.
+/// new state and replaces its level in place. A `view` the popover opened
+/// on (a segment's answer) gives way to the item's own view menu, the newer
+/// state of the same popover: sent again, it would put back what showed
+/// when it opened.
 pub fn on_item_changed(app: &AppHandle, key: &str) {
     let st = app.state::<Popover>();
-    let local = lock(&st.showing).clone().map(|s| (WINDOW.to_string(), s));
-    let remote: Vec<(String, Showing)> = lock(&st.remote).iter().map(|(l, s)| (l.clone(), s.clone())).collect();
-    for (label, s) in local.into_iter().chain(remote).filter(|(_, s)| s.key == key) {
+    let menu = drawn(app, key).and_then(|i| i.menu);
+    let stale = |s: &mut Showing| {
+        if gives_way(s.effect.as_ref(), menu.as_ref()) {
+            s.effect = None;
+        }
+    };
+    let local = lock(&st.showing).as_mut().filter(|s| s.key == key).map(|s| { stale(s); (WINDOW.to_string(), s.clone()) });
+    let remote: Vec<(String, Showing)> = lock(&st.remote).iter_mut().filter(|(_, s)| s.key == key).map(|(l, s)| { stale(s); (l.clone(), s.clone()) }).collect();
+    for (label, s) in local.into_iter().chain(remote) {
         if let Some(p) = payload(app, key, s.engaged, s.effect.as_ref(), false) {
             events::emit_to(app, &label, events::BAR, p);
         }
     }
+}
+
+/// The `view` the popover opened on, with the item's menu now a view too.
+fn gives_way(effect: Option<&Value>, menu: Option<&Value>) -> bool {
+    effect.is_some_and(|e| e.get("view").is_some()) && menu.is_some_and(|m| m.get("view").is_some())
 }
 
 pub fn on_item_gone(app: &AppHandle, key: &str) {
@@ -963,6 +977,17 @@ mod tests {
 
     fn k(s: &str) -> String {
         s.to_string()
+    }
+
+    #[test]
+    fn an_opening_view_gives_way_to_the_view_menu_only() {
+        let view = serde_json::json!({ "view": { "tree": {} } });
+        let push = serde_json::json!({ "push": { "palette": "x" } });
+        assert!(gives_way(Some(&view), Some(&view)));
+        assert!(!gives_way(Some(&view), None), "no menu: the answer is the popover");
+        assert!(!gives_way(Some(&view), Some(&serde_json::json!([]))), "a menu of rows is another level");
+        assert!(!gives_way(Some(&push), Some(&view)), "a pushed palette stays on top");
+        assert!(!gives_way(None, Some(&view)));
     }
 
     #[test]

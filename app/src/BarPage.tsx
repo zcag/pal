@@ -117,13 +117,15 @@ export default function BarPage() {
       // The same item rendered again while showing: its level is replaced in place; another item starts over.
       // One line in the log per show: which item, peek or engaged, and whether its level is replaced in place (a lost show is otherwise invisible in a release build).
       mark(`bar show ${p.key} ${p.engaged ? "engaged" : "peek"}${showing.current?.key === p.key ? " again" : ""}`, 0);
-      const inPlace = showing.current?.key === p.key && menuKind(showing.current.menu) === menuKind(p.menu) && !!showing.current.effect === !!p.effect;
+      // The item's own view is one level whether it came as the answer the popover opened on or as the menu (popover.rs `on_item_changed` swaps the one for the other).
+      const was = showing.current?.key === p.key ? levelOf(showing.current) : undefined, next = levelOf(p);
+      const inPlace = !!was && ((menuKind(showing.current!.menu) === menuKind(p.menu) && !!showing.current!.effect === !!p.effect) || (was.kind === "view" && next.kind === "view" && was.palette === next.palette));
       // What is on screen as the switch starts: the new item is reported drawn once its body says something else (`measure`).
       if (showing.current?.key !== p.key && page.current) before.current = { text: bodyText(page.current), same: lastShown.current === p.key };
       lastShown.current = p.key;
       showing.current = p;
       setShow(p);
-      launcher.current?.start(levelOf(p), inPlace);
+      launcher.current?.start(next, inPlace);
       if (inPlace && menuKind(p.menu) === "palette") core.bump();
     }, { target: getCurrentWindow().label });
     return () => {
