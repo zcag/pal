@@ -44,8 +44,9 @@ export function usePress(root: RefObject<HTMLElement | null>, selector: string, 
     let timer = 0, x = 0, y = 0, fired = false;
     const cancel = () => { clearTimeout(timer); timer = 0; };
     const targetOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>(selector) : null);
+    // The next touch, anywhere: the click a long press ends in does not always come.
+    const next = () => { fired = false; };
     const down = (e: PointerEvent) => {
-      fired = false;
       const target = targetOf(e.target);
       if (e.pointerType === "mouse" || !target) return;
       x = e.clientX; y = e.clientY;
@@ -60,6 +61,7 @@ export function usePress(root: RefObject<HTMLElement | null>, selector: string, 
     const move = (e: PointerEvent) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > LONG_PRESS_SLOP) cancel(); };
     const click = (e: MouseEvent) => { if (!fired) return; fired = false; e.preventDefault(); e.stopPropagation(); };
     const menu = (e: Event) => { if (targetOf(e.target)) e.preventDefault(); };
+    document.addEventListener("pointerdown", next, true);
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", cancel);
@@ -69,6 +71,7 @@ export function usePress(root: RefObject<HTMLElement | null>, selector: string, 
     el.addEventListener("contextmenu", menu);
     return () => {
       cancel();
+      document.removeEventListener("pointerdown", next, true);
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", cancel);

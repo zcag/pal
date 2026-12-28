@@ -26,6 +26,7 @@ html[data-shell="sheet"], html[data-shell="sheet"] body { background: var(--pal-
 .pal-remote__top { flex: none; display: flex; align-items: center; gap: var(--pal-space-1); height: 40px; padding: 0 var(--pal-space-2) 0 0; position: relative; z-index: 11; }
 .pal-remote__strip.g-bar { flex: 1; min-width: 0; height: 100%; background: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
 .pal-remote__strip::-webkit-scrollbar { display: none; }
+.pal-remote__strip, .pal-pin__title, .pal-pin__row { -webkit-user-select: none; user-select: none; }
 .pal-remote__strip.g-bar[data-theme] .pal-remote__items.g-mb { --g-mb-fg: var(--pal-fg); --g-mb-muted: var(--pal-fg-muted); display: flex; width: max-content; min-width: 100%; height: 100%; padding: 0 var(--pal-space-2); background: none; -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-font-smoothing: antialiased; }
 /* Each item on the side its position says (bar-sides.ts): the sides share the strip, and a strip wider than the page scrolls whole. */
 .pal-remote__side { flex: 1 0 auto; display: flex; align-items: center; }
@@ -72,6 +73,28 @@ html[data-remote="offline"] .pal-remote__link { opacity: 1; transform: none; ani
   html:not([data-embed]) .pal-remote__main { padding: var(--pal-space-4) var(--pal-space-4) calc(var(--pal-space-4) + var(--pal-safe-b)); }
   html:not([data-embed]) .pal-remote__main > .pal-panel { width: min(960px, 100%); height: 100%; box-shadow: 0 0 0 1px var(--pal-line); }
 }
+
+/* An unfolded phone's second pane: the bar item last opened, beside the root (RemoteShell `dock`). */
+.pal-remote__dock { display: block; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: normal; }
+html[data-shell="remote"]:not([data-embed]) .pal-panel__body:has(.pal-remote__dock) { --pal-list-w-split: 50%; }
+html[data-shell] .pal-panel__aside:has(> .pal-remote__dock) { overflow: hidden; background: var(--pal-bg-elevated); }
+
+/* ---- Over another app: the Android app's small window (Over.kt), whose own dim is the scrim ---- */
+html[data-over], html[data-over] body { background: transparent !important; }
+.pal-remote[data-over] { align-items: center; box-sizing: border-box; padding: var(--pal-space-2); gap: var(--pal-space-2); }
+.pal-remote[data-over=""] > .pal-remote__main, .pal-remote[data-over="sheet"] > .pal-remote__main { display: none; }
+.pal-remote[data-over] > .pal-remote__main { width: 100%; max-width: 640px; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: var(--pal-space-2); padding: 0; }
+html[data-shell="remote"][data-over] .pal-remote[data-over] .pal-remote__main > .pal-panel { flex: 0 1 auto; width: 100%; height: min(100%, 680px); min-height: 0; border-top: 0; border-radius: 26px; background: var(--pal-bg); box-shadow: var(--pal-shadow-popover); animation: pal-over-in var(--pal-dur-base) var(--pal-ease); }
+html[data-over] .pal-remote__main .pal-panel { --pal-footer-room: var(--pal-footer-h); }
+html[data-over] .pal-remote__main .pal-panel__footer { padding-bottom: 0; }
+html[data-over] .pal-remote-sheet__scrim { background: transparent; }
+.pal-over__text { flex: none; margin: 0; padding: var(--pal-space-3) var(--pal-space-4); border-radius: 20px; background: var(--pal-bg-elevated); color: var(--pal-fg-muted); font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; animation: pal-over-in var(--pal-dur-base) var(--pal-ease); }
+@keyframes pal-over-in { from { opacity: 0; transform: translateY(-8px); } }
+
+/* A bar item held on the strip: where it can go on the phone. */
+.pal-pin__title { margin: 0; padding: var(--pal-space-1) var(--pal-space-5) var(--pal-space-2); color: var(--pal-fg-muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-pin__row { display: block; width: 100%; height: 52px; padding: 0 var(--pal-space-5); border: 0; background: transparent; color: var(--pal-fg); font: inherit; font-size: 16px; text-align: start; }
+.pal-pin__row:active { background: var(--pal-selection); }
 
 /* ---- Touch: bigger targets, no key caps, the actions as a bottom sheet -------- */
 @media (pointer: coarse) {

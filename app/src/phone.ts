@@ -25,23 +25,44 @@ type Native = {
   appInfo(id: string): void;
   /** The icon's long-press menu, `[{ link, title }]`. */
   shortcuts(json: string): void;
+  /** The search widget's chips, `[{ title, link | app, icon? }]`. */
+  chips(json: string): void;
+  /** A row or palette as an icon on the home screen, or a Quick Settings tile: `{ title, link, icon, key? }`; a bar item as a widget: `{ key, title }`. */
+  pinHome(json: string): void;
+  pinTile(json: string): void;
+  pinWidget(json: string): void;
+  unpinTile(slot: string): void;
+  /** Runs a link that acts, on the machine (`/__pal/run`), as a tile does. */
+  run(link: string): void;
+  /** The phone's speech recogniser; what it heard comes back as a `search`. */
+  listen(): void;
+  /** Over another app (`inOver`): goes away; the text given back in place of the selection; a page of pal's in the app itself. */
+  close(): void;
+  replace(text: string): void;
+  full(path: string): void;
+  toast(text: string): void;
   keyboard(): void;
   checkUpdate(): void;
   installUpdate(): void;
-  addWidget(): void;
+  addWidget(kind: string): void;
   changeServer(): void;
 };
 
 /** Where the app's own update stands: `ready` is downloaded, checked and waiting. */
 export type AppUpdate = { state: "none" | "checking" | "loading" | "ready" | "failed"; version?: string; notes?: string[]; why?: string };
-export type AppAbout = { code: number; name: string; server: string; update: AppUpdate };
+export type AppAbout = { code: number; name: string; server: string; update: AppUpdate; /** Which of the newer ways out this app has, and the tiles in use. */ tiles?: { slot: string; title: string }[]; mic?: boolean };
 /** What the app tells the page: a `pal://` link, the search asked for (with a text shared or selected elsewhere), its update, an app installed or removed. */
-export type AppEvents = { link: string; search: { text?: string }; update: AppUpdate; apps: null };
+export type AppEvents = { link: string; search: { text?: string; listen?: boolean }; /** A text selected or shared elsewhere (phone-text.ts). */ text: { text: string; editable: boolean }; update: AppUpdate; apps: null; tiles: null };
 
 const native = () => (typeof window === "undefined" ? undefined : (window as { PalApp?: Partial<Native> }).PalApp);
 
 /** Whether this page is inside the Android app. */
 export const inPhoneApp = () => !!native();
+/** Whether it is the app's small window over whatever is in front (Over.kt): the search widget, a text selected, a card or a tile tapped. */
+export const inOver = () => {
+  if (!inPhoneApp()) return false;
+  try { return new URLSearchParams(window.top!.location.search).has("over"); } catch { return false; }
+};
 
 /** A call the app may be too old for: whether it took it. */
 export function tell<K extends keyof Native>(call: K, ...args: Parameters<Native[K]>): boolean {

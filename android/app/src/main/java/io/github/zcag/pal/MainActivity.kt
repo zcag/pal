@@ -49,23 +49,32 @@ import org.json.JSONObject
 import kotlin.concurrent.thread
 
 /** pal's page from the machine it runs on, and the few things only an app can do for it (Bridge.kt). */
-class MainActivity : Activity() {
+open class MainActivity : Activity() {
     companion object {
-        private const val SEARCH = "io.github.zcag.pal.SEARCH"
+        const val LISTEN = "listen"
+        const val FULL = "full"
+        private val open = mutableSetOf<MainActivity>()
+        /** An event to every page that is up: the app's and the one over other apps. */
+        fun tellAll(event: String, value: Any) = open.forEach { it.tell(event, value) }
+        const val SEARCH = "io.github.zcag.pal.SEARCH"
         private const val FILE = 7
         private const val COOKIE_AGE = 400 * 24 * 3600
         /** The page of an app left this long ago is loaded anew: what it showed is old, and pal may have changed. */
         private const val OLD = 12 * 3600_000L
 
-        fun search(c: Context): Intent = Intent(SEARCH, null, c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        /** The search box over whatever is in front, or with [listen] the microphone first. */
+        fun search(c: Context, listen: Boolean = false): Intent = Intent(SEARCH, null, c, Over::class.java).putExtra(LISTEN, listen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    private lateinit var prefs: Prefs
-    private lateinit var root: FrameLayout
-    private var web: WebView? = null
-    private var ready = false
+    /** Whether it is the small window over other apps ([Over]), and the page it shows. */
+    protected open val over = false
+    protected open val path = "/"
+    protected lateinit var prefs: Prefs
+    protected lateinit var root: FrameLayout
+    protected var web: WebView? = null
+    protected var ready = false
     /** What the page is told once it listens: the last thing asked for wins. */
-    private var waiting: Pair<String, Any>? = null
+    protected var waiting: Pair<String, Any>? = null
     private var painted = false
     private var failed = false
     private var offline: View? = null
@@ -80,17 +89,18 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        open += this
         WindowCompat.setDecorFitsSystemWindows(window, false)
         prefs = Prefs(this)
         root = FrameLayout(this)
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, all -> inset(all) }
-        holdSplash()
+        if (!over) holdSplash()
         paint()
         Updater.watch(this)
         Keep.schedule(this)
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
-        if (prefs.server == null) setup() else browse()
+        if (prefs.server != null) browse() else if (!over) setup()
         if (state == null) route(intent)
     }
 
@@ -103,9 +113,9 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         val left = prefs.seenAt?.toLongOrNull() ?: 0
-        if (web != null && ready && System.currentTimeMillis() - left > OLD && left > 0) web?.reload()
+        if (!over && web != null && ready && System.currentTimeMillis() - left > OLD && left > 0) web?.reload()
         web?.onResume()
-        if (Updater.due(this)) Updater.check(this)
+        if (!over && Updater.due(this)) Updater.check(this)
     }
 
     override fun onStop() {
@@ -113,10 +123,11 @@ class MainActivity : Activity() {
         prefs.seenAt = "${System.currentTimeMillis()}"
         web?.onPause()
         CookieManager.getInstance().flush()
-        thread { CardsWidget.refresh(applicationContext) }
+        thread { CardsWidget.refresh(applicationContext); ItemWidget.refresh(applicationContext) }
     }
 
     override fun onDestroy() {
+        open -= this
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
         ui.removeCallbacksAndMessages(null)
         Updater.watch(null)
@@ -132,17 +143,19 @@ class MainActivity : Activity() {
             connecting != null && prefs.server != null -> { root.removeView(connecting); connecting = null }
             // The page keeps a history entry per layer; WebView's own back skips the ones made without a touch.
             w != null && offline == null -> w.evaluateJavascript("!!history.state && (history.back(), true)") {
-                if (it != "true") { if (w.canGoBack()) w.goBack() else moveTaskToBack(true) }
+                if (it != "true") { if (w.canGoBack()) w.goBack() else leave() }
             }
-            else -> moveTaskToBack(true)
+            else -> leave()
         }
     }
 
+    /** From the root: the app steps aside and stays as it is. */
+    open fun leave() { moveTaskToBack(true) }
+
     // ---- what opened the app -----------------------------------------------
 
-    private fun route(i: Intent) {
+    protected open fun route(i: Intent) {
         val link = i.data?.takeIf { it.scheme == "pal" }?.toString()
-        val text = i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) ?: i.getCharSequenceExtra(Intent.EXTRA_TEXT)
         when {
             link != null && link.startsWith("pal://pair") -> {
                 val p = Pairing.parse(link) ?: return Toast.makeText(this, "That link does not name a pal", Toast.LENGTH_LONG).show()
@@ -150,13 +163,14 @@ class MainActivity : Activity() {
                 Ui(this).ask("Connect to ${p.host}?", "pal on this phone will use the machine at ${p.url}. Go on only if you opened this link yourself.", "Connect") { connect(p) }
             }
             link != null -> tell("link", link, wait = true)
-            i.action == SEARCH -> tell("search", JSONObject(), wait = true)
-            !text.isNullOrBlank() && i.action in setOf(Intent.ACTION_SEND, Intent.ACTION_PROCESS_TEXT) -> tell("search", JSONObject().put("text", text.toString().trim().take(500)), wait = true)
+            i.action == SEARCH -> tell("search", JSONObject().put("listen", i.getBooleanExtra(LISTEN, false)), wait = true)
+            // Any app can start this one: only Settings, on the server itself.
+            i.getStringExtra(FULL)?.startsWith("/?settings") == true -> prefs.server?.let { web?.loadUrl("$it${i.getStringExtra(FULL)}") }
         }
     }
 
     /** The page listens now. */
-    fun ready() {
+    open fun ready() {
         if (!ready) web?.clearHistory() // a Settings page before it; not the layers opened since
         ready = true
         waiting?.let { (event, value) -> waiting = null; tell(event, value) }
@@ -167,7 +181,7 @@ class MainActivity : Activity() {
         if (!ready && wait) {
             waiting = event to value
             // Settings is a page of its own and hears none of these: back to the panel, which does.
-            if (web?.url?.let(Uri::parse)?.getQueryParameter("settings") != null) prefs.server?.let { web?.loadUrl("$it/") }
+            if (web?.url?.let(Uri::parse)?.getQueryParameter("settings") != null) prefs.server?.let { web?.loadUrl("$it$path") }
             return
         }
         web?.evaluateJavascript("window.palPhone?.(${JSONObject.quote(event)}, ${if (value is String) JSONObject.quote(value) else value})", null)
@@ -179,7 +193,19 @@ class MainActivity : Activity() {
         root.performHapticFeedback(if (kind == "confirm" && Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK)
     }
 
-    fun copy(text: String) = getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("pal", text))
+    fun copy(text: String) = copyTo(this, text)
+
+    /** What a pick pastes: nothing was selected here, so it is copied. */
+    open fun replace(text: String) {
+        copy(text)
+        Run.say(applicationContext, "Copied")
+    }
+
+    /** One of pal's pages in the app itself, from the window over other apps. */
+    fun full(path: String) {
+        startActivity(Intent(this, MainActivity::class.java).putExtra(FULL, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        leave()
+    }
 
     fun keyboard() {
         val w = web ?: return
@@ -188,9 +214,8 @@ class MainActivity : Activity() {
     }
 
     fun openOutside(url: String) {
-        val uri = Uri.parse(url)
-        if (uri.scheme?.lowercase() !in setOf("http", "https", "mailto", "tel", "sms", "geo", "spotify", "tg", "whatsapp")) return
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure { Toast.makeText(this, "No app on this phone opens that", Toast.LENGTH_LONG).show() }
+        if (!opens(url)) return
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { Toast.makeText(this, "No app on this phone opens that", Toast.LENGTH_LONG).show() }
     }
 
     // ---- connecting ------------------------------------------------------------
@@ -340,7 +365,7 @@ class MainActivity : Activity() {
         }
         root.addView(w, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         paint()
-        w.loadUrl("$server/")
+        w.loadUrl("$server$path")
     }
 
     private fun bridge(w: WebView, server: String) {
@@ -372,7 +397,7 @@ class MainActivity : Activity() {
 
     // ---- no answer -------------------------------------------------------------
 
-    private fun unanswered(why: String, refused: Boolean = false) {
+    protected open fun unanswered(why: String, refused: Boolean = false) {
         failed = true
         painted = true
         ui.removeCallbacks(retry)
@@ -425,7 +450,7 @@ class MainActivity : Activity() {
         return WindowInsetsCompat.Builder().setInsets(Type.systemBars(), left).setInsets(Type.navigationBars(), left).build()
     }
 
-    fun paint() {
+    open fun paint() {
         val look = Look.of(this)
         window.setBackgroundDrawable(ColorDrawable(look.bg))
         web?.setBackgroundColor(look.bg)
@@ -442,8 +467,11 @@ class MainActivity : Activity() {
             picked = null
             return
         }
+        if (request == Mic.REQUEST) return Mic.heard(data)?.let { tell("search", JSONObject().put("text", it), wait = true) } ?: Unit
         val text = IntentIntegrator.parseActivityResult(request, result, data)?.contents ?: return
         val p = Pairing.parse(text) ?: serverUrl(text)?.let { Pairing(it, null, null) }
         if (p == null) setup("That code is not from pal's Settings.") else connect(p)
     }
 }
+
+fun copyTo(c: Context, text: String) = c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("pal", text))

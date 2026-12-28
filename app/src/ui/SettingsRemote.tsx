@@ -58,21 +58,34 @@ function Qr({ text, label }: { text: string; label: string }) {
 /** Inside the Android app: which one this is, its update, and the way to another machine. */
 function ThisApp() {
   const [app, setApp] = useState<AppAbout | null>(about);
-  useEffect(() => onApp("update", (update) => setApp((a) => a && { ...a, update })), []);
+  useEffect(() => {
+    const offs = [onApp("update", (update) => setApp((a) => a && { ...a, update })), onApp("tiles", () => setApp(about()))];
+    return () => { for (const off of offs) off(); };
+  }, []);
   if (!app) return null;
   const u = app.update;
   const says = { none: "Up to date.", checking: "Looking for an update.", loading: `Getting ${u.version ?? "the update"}.`, ready: `${u.version ?? "An update"} is ready.`, failed: `The last check failed: ${u.why ?? "no answer"}.` }[u.state];
   return (
+    <>
     <SettingsRow anchor="general:remote-app" label="This app" description={<>{says}{u.state === "ready" && u.notes?.length ? <ul className="pal-app-notes">{u.notes.slice(0, 5).map((n) => <li key={n}>{n}</li>)}</ul> : null}</>}>
       <span className="pal-settings-file">
         <code className="pal-settings-file__path">pal for Android {app.name}</code>
         <span className="pal-button-row">
           {u.state === "ready" ? <button type="button" className="pal-button" onClick={() => tell("installUpdate")}>Update now</button> : <button type="button" className="pal-button" disabled={u.state === "checking" || u.state === "loading"} onClick={() => tell("checkUpdate")}>Check for updates</button>}
-          <button type="button" className="pal-button" onClick={() => tell("addWidget")}>Add widget</button>
+          <button type="button" className="pal-button" onClick={() => tell("addWidget", "search")}>Add search widget</button>
+          <button type="button" className="pal-button" onClick={() => tell("addWidget", "cards")}>Add cards widget</button>
           <button type="button" className="pal-button" onClick={() => tell("changeServer")}>Change machine</button>
         </span>
       </span>
     </SettingsRow>
+    {app.tiles && (
+      <SettingsRow anchor="general:remote-app-tiles" label="Quick Settings and home screen" description="Hold a row, a palette or a bar item in pal to put it there. A tile runs what it is named for without opening pal; one of a bar item says what the item says. Text you select in another app has pal in its menu too; a Samsung hides it until you switch it on there, under ⋮ › Manage apps.">
+        <span className="pal-button-row">
+          {app.tiles.length ? app.tiles.map((t) => <button key={t.slot} type="button" className="pal-button" aria-label={`Remove the ${t.title} tile`} onClick={() => tell("unpinTile", t.slot)}>{t.title} ×</button>) : <span className="pal-setting__hint">No tiles yet.</span>}
+        </span>
+      </SettingsRow>
+    )}
+    </>
   );
 }
 

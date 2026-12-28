@@ -18,6 +18,11 @@ class Prefs(c: Context) {
     var cards by string()
     var cardsTag by string()
     var cardsAt by string()
+    var chips by string()
+    var tiles by string()
+    /** The bar items widgets show, `{ widgetId: { key, title } }`, and their cards. */
+    var items by string()
+    var itemCards by string()
 
     fun pinFor(host: String?) = pin?.split(" ")?.takeIf { it[0] == host }?.get(1)
 

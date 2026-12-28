@@ -6,12 +6,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.util.Base64
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -81,9 +79,7 @@ class CardsWidget : AppWidgetProvider() {
 
         private fun views(c: Context, look: Look, cards: List<Card>, width: Int, height: Int): RemoteViews {
             val v = RemoteViews(c.packageName, R.layout.widget)
-            v.setInt(R.id.pill_bg, "setColorFilter", look.card)
-            v.setTextColor(R.id.pill_text, look.muted)
-            v.setOnClickPendingIntent(R.id.pill, open(c, 0, MainActivity.search(c)))
+            pill(c, v, look)
             val at = Prefs(c).cardsAt?.toLongOrNull() ?: 0
             val old = cards.isNotEmpty() && System.currentTimeMillis() - at > STALE
             v.setTextViewText(R.id.pill_text, if (old) "Search, as of ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))}" else "Search")
@@ -98,7 +94,17 @@ class CardsWidget : AppWidgetProvider() {
             return v
         }
 
-        private fun card(c: Context, look: Look, card: Card, n: Int, last: Boolean): RemoteViews {
+        /** The search pill, the same on each widget: a tap types over what is in front, the microphone asks first. */
+        fun pill(c: Context, v: RemoteViews, look: Look) {
+            v.setInt(R.id.pill_bg, "setColorFilter", look.card)
+            v.setTextColor(R.id.pill_text, look.muted)
+            v.setInt(R.id.mic, "setColorFilter", look.muted)
+            v.setViewVisibility(R.id.mic, if (Mic.there(c)) View.VISIBLE else View.GONE)
+            v.setOnClickPendingIntent(R.id.pill, open(c, 0, MainActivity.search(c)))
+            v.setOnClickPendingIntent(R.id.mic, open(c, 1, MainActivity.search(c, listen = true).setData(Uri.parse("listen:"))))
+        }
+
+        fun card(c: Context, look: Look, card: Card, n: Int, last: Boolean): RemoteViews {
             val v = RemoteViews(c.packageName, R.layout.widget_card)
             val tint = card.tint?.let { runCatching { Color.parseColor(it) }.getOrNull() }
             v.setInt(R.id.card_bg, "setColorFilter", tint?.let { ColorUtils.blendARGB(look.card, it, if (look.dark) .2f else .12f) } ?: look.card)
@@ -112,16 +118,16 @@ class CardsWidget : AppWidgetProvider() {
             picture(v, R.id.icon, card.icon)
             picture(v, R.id.cover, card.cover)
             v.setViewVisibility(R.id.gap, if (last) View.GONE else View.VISIBLE)
-            v.setOnClickPendingIntent(R.id.card, open(c, n + 1, Intent(Intent.ACTION_VIEW, Uri.parse(card.link), c, MainActivity::class.java)))
+            v.setOnClickPendingIntent(R.id.card, open(c, n + 2, Go.to(c, card.link)))
             return v
         }
 
         private fun picture(v: RemoteViews, id: Int, png: String?) {
-            val b = png?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            val b = bitmap(png)
             v.setViewVisibility(id, if (b == null) View.GONE else View.VISIBLE)
             if (b != null) v.setImageViewBitmap(id, b)
         }
 
-        private fun open(c: Context, code: Int, i: Intent) = PendingIntent.getActivity(c, 100 + code, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun open(c: Context, code: Int, i: Intent) = PendingIntent.getActivity(c, 100 + code, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

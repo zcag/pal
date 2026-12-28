@@ -163,6 +163,9 @@ pub struct PaletteMeta {
     /// `dialog` in the manifest: the root's file dialog hint opens it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dialog: bool,
+    /// `text` in the manifest: a phone lists its rows for a text selected there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub text: bool,
     /// `remember: false` in the manifest: see [`Self::remembered`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remember: Option<bool>,

@@ -78,6 +78,8 @@ struct Conn {
     /// The page is too narrow for the panel's own layout (a phone): its
     /// views and lists are drawn compact, as in the bar popover.
     compact: bool,
+    /// The page is in the Android app, which takes a paste (phone.ts `replace`).
+    phone: bool,
 }
 
 #[derive(Default)]
@@ -96,6 +98,11 @@ fn connected(label: &str) -> bool {
 /// Whether the remote page `label` asked for compact views (`views::is_compact`).
 pub fn compact(label: &str) -> bool {
     lock(&conns().0).get(label).is_some_and(|c| c.compact)
+}
+
+/// Whether the remote page `label` is in the Android app.
+pub fn phone(label: &str) -> bool {
+    lock(&conns().0).get(label).is_some_and(|c| c.phone)
 }
 
 /// An event to every connection listening for it (`target: None`), or to
@@ -214,6 +221,7 @@ fn apply(app: &AppHandle, remote: &pal_core::config::Remote) {
         .route("/__pal/embed.js", get(embed_module))
         .route("/__pal/embed.json", get(embed_site))
         .route("/__pal/cards.json", get(cards))
+        .route("/__pal/run", axum::routing::post(run_link))
         .route("/__pal/{*rest}", get(kit))
         .route("/app", get(|| async { crate::phone::page() }))
         .route("/app/{name}", get(app_file))
@@ -687,9 +695,25 @@ async fn app_file(State(ctx): State<Ctx>, Path(name): Path<String>) -> Response 
 }
 
 /// `/__pal/cards.json`: the Android app's widget (phone.rs).
-async fn cards(State(ctx): State<Ctx>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap) -> Response {
+async fn cards(State(ctx): State<Ctx>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Query(of): Query<Of>) -> Response {
     match gate(&ctx, peer, &headers, None).await {
-        Ok(()) => crate::phone::cards(&ctx.app, &headers).await,
+        Ok(()) => crate::phone::cards(&ctx.app, &headers, of.keys.map(|k| k.split(',').map(str::to_string).collect())).await,
+        Err(r) => *r,
+    }
+}
+
+#[derive(Deserialize)]
+struct Of {
+    keys: Option<String>,
+}
+
+/// `POST /__pal/run`: a link a tile or a home screen icon runs (phone.rs); the body is the link.
+async fn run_link(State(ctx): State<Ctx>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, link: String) -> Response {
+    if from_another_site(&headers) {
+        return (StatusCode::FORBIDDEN, "another site's page").into_response();
+    }
+    match gate(&ctx, peer, &headers, None).await {
+        Ok(()) => crate::phone::run(&ctx.app, &link).await,
         Err(r) => *r,
     }
 }
@@ -742,6 +766,7 @@ enum Incoming {
     Unlisten { unlisten: String },
     Visible { visible: bool },
     Compact { compact: bool },
+    Phone { phone: bool },
     Emit { emit: String, #[serde(default)] payload: Value },
 }
 
@@ -753,7 +778,7 @@ async fn serve(app: AppHandle, label: String, socket: WebSocket) {
     let gen = GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let first = {
         let mut conns = lock(&conns().0);
-        conns.insert(label.clone(), Conn { gen, tx: tx.clone(), events: HashSet::new(), compact: false });
+        conns.insert(label.clone(), Conn { gen, tx: tx.clone(), events: HashSet::new(), compact: false, phone: false });
         conns.len() == 1
     };
     eprintln!("remote\tconnected\t{label}");
@@ -796,6 +821,11 @@ async fn serve(app: AppHandle, label: String, socket: WebSocket) {
             Ok(Incoming::Compact { compact }) => {
                 if let Some(c) = lock(&conns().0).get_mut(&label) {
                     c.compact = compact;
+                }
+            }
+            Ok(Incoming::Phone { phone }) => {
+                if let Some(c) = lock(&conns().0).get_mut(&label) {
+                    c.phone = phone;
                 }
             }
             Ok(Incoming::Emit { emit, payload }) if emit.starts_with("pal://") => {

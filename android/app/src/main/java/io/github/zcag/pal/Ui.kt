@@ -24,7 +24,7 @@ import androidx.core.graphics.ColorUtils
 class Ui(private val a: Activity, val look: Look = Look.of(a)) {
     fun dp(v: Int) = (v * a.resources.displayMetrics.density).toInt()
 
-    private fun shape(fill: Int, stroke: Int? = null, radius: Int = 14) = GradientDrawable().apply {
+    fun shape(fill: Int, stroke: Int? = null, radius: Int = 14) = GradientDrawable().apply {
         setColor(fill)
         cornerRadius = dp(radius).toFloat()
         if (stroke != null) setStroke(dp(1), stroke)

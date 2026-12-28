@@ -29,7 +29,9 @@ object Apps {
         JSONObject().put("id", ComponentName(it.packageName, it.name).flattenToShortString()).put("name", it.loadLabel(c.packageManager).toString())
     }).toString()
 
-    fun launch(c: Context, id: String) = go(c, Intent(launcher).setComponent(ComponentName.unflattenFromString(id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+    fun intent(id: String): Intent = Intent(launcher).setComponent(ComponentName.unflattenFromString(id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+
+    fun launch(c: Context, id: String) = go(c, intent(id))
 
     fun info(c: Context, id: String) = go(c, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${id.substringBefore('/')}")))
 
@@ -37,16 +39,18 @@ object Apps {
         runCatching { c.startActivity(i) }.onFailure { Toast.makeText(c, "It didn't open", Toast.LENGTH_SHORT).show() }
     }
 
+    fun draw(c: Context, id: String): Bitmap {
+        val d = c.packageManager.getActivityIcon(ComponentName.unflattenFromString(id)!!)
+        val b = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, SIZE, SIZE)
+        d.draw(Canvas(b))
+        return b
+    }
+
     /** `/__phone/icon/<id>`: an app's icon to the page, null for any other path. */
     fun icon(c: Context, path: String?): WebResourceResponse? {
         val id = path?.takeIf { it.startsWith(ICON) }?.removePrefix(ICON) ?: return null
-        val drawn = runCatching {
-            val d = c.packageManager.getActivityIcon(ComponentName.unflattenFromString(id)!!)
-            val b = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-            d.setBounds(0, 0, SIZE, SIZE)
-            d.draw(Canvas(b))
-            ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        }.getOrNull() ?: return WebResourceResponse("text/plain", null, 404, "No such app", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        val drawn = runCatching { ByteArrayOutputStream().also { draw(c, id).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray() }.getOrNull() ?: return WebResourceResponse("text/plain", null, 404, "No such app", emptyMap(), ByteArrayInputStream(ByteArray(0)))
         return WebResourceResponse("image/png", null, 200, "OK", mapOf("Cache-Control" to "max-age=86400"), ByteArrayInputStream(drawn))
     }
 
@@ -55,12 +59,21 @@ object Apps {
 
 /** The icon's long-press menu: Search (the manifest's), then the palettes the page says are opened most. */
 object Shortcuts {
+    /** A row or a palette as an icon of its own on the home screen; the launcher asks where. */
+    fun pin(c: Context, json: String) {
+        val o = JSONObject(json)
+        val m = c.getSystemService(ShortcutManager::class.java)
+        if (!m.isRequestPinShortcutSupported) return Run.say(c, "This phone's home screen takes no shortcuts")
+        val icon = bitmap(o.optString("icon"))?.let(Icon::createWithAdaptiveBitmap) ?: Icon.createWithResource(c, R.drawable.ic_shortcut_palette)
+        m.requestPinShortcut(ShortcutInfo.Builder(c, "pin:${o.getString("link")}").setShortLabel(o.getString("title")).setIcon(icon).setIntent(Go.to(c, o.getString("link"))).build(), null)
+    }
+
     fun set(c: Context, json: String) {
         val a = runCatching { JSONArray(json) }.getOrNull() ?: return
         val m = c.getSystemService(ShortcutManager::class.java)
         val list = List(a.length()) { a.getJSONObject(it) }.filter { it.optString("title").isNotBlank() && it.optString("link").startsWith("pal://") }.map {
             ShortcutInfo.Builder(c, it.getString("link")).setShortLabel(it.getString("title")).setIcon(Icon.createWithResource(c, R.drawable.ic_shortcut_palette))
-                .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(it.getString("link")), c, MainActivity::class.java)).build()
+                .setIntent(Go.to(c, it.getString("link"))).build()
         }
         runCatching { if (m.dynamicShortcuts.map { it.id to it.shortLabel } != list.map { it.id to it.shortLabel }) m.dynamicShortcuts = list }
     }

@@ -78,6 +78,8 @@ export type SourceInfo = Source & {
   on?: string[];
   /** Serves file dialogs (the manifest's `dialog`): the root's Dialog hint opens it. */
   dialog?: true;
+  /** Works on a text (the manifest's `text`): lists its rows for one selected or shared on a phone (phone-text.ts). */
+  text?: true;
   count: number;
   /** The rows are a restored (or expired) listing and a fresh one is pending: "updating" in the footer. */
   stale: boolean;

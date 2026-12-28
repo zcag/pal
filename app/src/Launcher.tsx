@@ -4,7 +4,7 @@
  * Tauri; App wires the index queries, the pick and hide commands and the
  * timing marks.
  */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActionPanel, Confirm, Detail, Empty, Skeleton, Footer, Form, Hints, Grid, List, Panel, Presence, Search, SurfaceContext, Toast, TouchBar, View,
   followCursor, groupBySection, domId, graphemePositions, hasShortcut, isMac, shiftedArrow, useCursor, useKeys, useNavStack, useSubmitKey, type Command, type Hit, type ListHandle, type ToastSpec,
@@ -339,6 +339,10 @@ export type LauncherProps = {
   narrow?: boolean;
   /** How many layers sit over the bottom level (levels pushed, plus the actions or a confirm open): a browser page keeps a history entry per layer. */
   onLayers?: (layers: number) => void;
+  /** What the phone app can do with a row that has a link (phone-pins.ts): actions of its own, and one picked. */
+  pins?: { actions: Action[]; run: (item: Item, action: string, link: string) => void };
+  /** Beside a list that shows no detail of its own (an unfolded phone, RemoteShell). */
+  dock?: ReactNode;
 };
 
 const haystack = (i: Item) => [i.name, i.subtitle, ...(i.keywords ?? [])].filter(Boolean).join(" ");
@@ -386,7 +390,7 @@ function useLocalSearch(items: Item[] = []) {
 }
 
 export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launcher(props, ref) {
-  const { version = 0, onPick, onHide, onSettings, onRefresh, onWelcome, onLink, onForget, onPickReply, onCompact, onPanelMode, onPanelFit, onHoldDrawn, ordinals = false, mark, onOpened } = props;
+  const { pins, version = 0, onPick, onHide, onSettings, onRefresh, onWelcome, onLink, onForget, onPickReply, onCompact, onPanelMode, onPanelFit, onHoldDrawn, ordinals = false, mark, onOpened } = props;
   const prefs = props.prefs ?? DEFAULT_PREFS;
   /** Compact: no detail pane (cmd+i is inert), the footer's primary hint sits in the search row instead. */
   const compact = prefs.compact;
@@ -1024,6 +1028,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
       else if (previewable(current)) a.push({ id: DETAIL, title: "Preview", shortcut: "cmd+i", section: "View" });
     }
     if (linkable) a.push(link);
+    if (linkable && pins && current?.palette && args === undefined && !byKey.get(current.palette)?.input) a.push(...pins.actions);
     // The shell's own, one "pal" section: a ranking to reset (a row frecency could have remembered: an indexed or palette row; not a tip, a fallback, a "more" row or a suggestion), the refresh, the panel's shape, Settings, the tips.
     if (current && onForget && current.source && (view.kind === "root" || (view.kind === "palette" && args === undefined)) && current.palette !== WELCOME && !current.push && !current.muted && current.palette !== FALLBACK && current.id !== ASK_ID && (!current.group || current.group === FREQUENT))
       a.push({ id: FORGET, title: "Reset ranking for this item", icon: { kind: "glyph", value: "↺" }, section: "pal" });
@@ -1034,7 +1039,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
     if (onSettings && view.kind === "root") a.push({ id: SETTINGS, title: "Open Settings", icon: { kind: "glyph", value: "⚙" }, shortcut: "cmd+,", section: "pal" });
     if (onWelcome && view.kind === "root" && !byKey.has(WELCOME)) a.push({ id: TIPS, title: "Show tips again", icon: { kind: "glyph", value: "?" }, section: "pal" });
     return a;
-  }, [current, view, showDetail, byKey, onSettings, onRefresh, onWelcome, onLink, onForget, onCompact, onPanelMode, panelMode, surfaceView, compact, paneless, scope, args, query, sel, anchor]);
+  }, [current, view, showDetail, byKey, pins, onSettings, onRefresh, onWelcome, onLink, onForget, onCompact, onPanelMode, panelMode, surfaceView, compact, paneless, scope, args, query, sel, anchor]);
   /** The actions on show: Enter and ⌘Enter are the first two of these, the footer and the panel list them; a `hidden` action only routes its key. */
   const listed = useMemo(() => actions.filter((a) => !a.hidden), [actions]);
   /** What Enter and ⌘Enter run: the listed actions, less "Clear selection" (Escape's), which is never a row's primary. */
@@ -1213,6 +1218,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
       case BROWSE: if (current) push({ kind: "palette", palette: current.palette! }); break;
       case SUBMENU: if (current && view.kind === "menu") push(menuLevel(view.key, current.name, view.submenus[current.id] ?? [])); break;
       default:
+        if (pins?.actions.some((p) => p.id === a.id)) { const l = linkFor(view, current, query); if (l && current) pins.run(current, a.id, l); break; }
         // A preview's action: picked on what it previews, one at a time; the answer closes it (`applyEffect`).
         if (view.kind === "show") {
           const from = view.from;
@@ -1477,7 +1483,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
     : !hits.length
       ? <Empty
           icon={{ kind: "glyph", value: "⌕" }}
-          title={query ? `No results for “${query}”` : loading ? "Loading…" : "Nothing here"}
+          title={query ? (loading ? "Searching…" : `No results for “${query}”`) : loading ? "Loading…" : "Nothing here"}
           hint={query && !scope?.input ? `Try a different word, or ${isMac ? "⌘K" : "Ctrl+K"} for actions` : undefined}
           note={query && view.kind === "root" && sources.length > 0 && extensions < 2 ? `${extensions === 0 ? "No extensions are" : "Only one extension is"} loaded, so there is little to find. Settings (${isMac ? "⌘," : "Ctrl+,"}) › Extensions lists them; the Welcome tips link the guide to adding more.` : undefined}
         />
@@ -1492,7 +1498,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
       hold={hold}
       place={extensionPlace ?? placeOf(levelIcon)}
       search={<Search onMore={touchView && !viewInput && !touchActions.length && listed.length ? () => setActionsOpen(true) : undefined} value={query} onChange={setQuery} inputRef={input} back={back} args={argRow ? { fields: argRow.args!, values: argValues, invalid: argInvalid, onChange: setArg, firstRef: argFirst, onEscape: focus } : undefined} filter={filterSpec} listId={isShow || isView || isForm || isMissing ? undefined : LIST_ID} activeId={hits.length ? domId(LIST_ID, cur.cursor) : undefined} popup={isGrid ? "grid" : "listbox"} loading={loading} placeholder={placeholder} readOnly={isShow || isMissing} title={(isView && !viewInput) || isForm ? viewTitle : undefined} hint={compact ? primaryHint : undefined} onHint={compact ? onPrimary : undefined} count={compact ? (sel ? sel.items.length : undefined) : undefined} />}
-      aside={!paneless && showDetail && !isShow && !isView && !isForm && !isMissing && (paneDetail ? <Detail detail={paneDetail} loading={paneLoading} /> : <Empty title="No details" />)}
+      aside={!paneless && showDetail && !isShow && !isView && !isForm && !isMissing && (paneDetail ? <Detail detail={paneDetail} loading={paneLoading} /> : <Empty title="No details" />) || (view.kind === "root" && props.dock)}
       footer={compact || (touchView && !viewInput && !touchActions.length) ? undefined : touchView && !viewInput ? <TouchBar actions={touchActions} onRun={(a) => viewCommand({ type: "action", id: a.id })} /> :
         <Footer
           keep={props.touch && !!viewInput}

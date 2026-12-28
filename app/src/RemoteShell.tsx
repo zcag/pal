@@ -6,7 +6,10 @@ import { embedOf, emitHost, passOn, picked, toHost } from "./embed";
 import { useEmbedShell } from "./embed-shell";
 import HudPage from "./HudPage";
 import LargePage from "./LargePage";
-import { about, inPhoneApp, onApp, phoneLink, shareLook, tell, type AppUpdate } from "./phone";
+import { about, inOver, inPhoneApp, onApp, phoneLink, shareLook, tell, type AppUpdate } from "./phone";
+import { pinBar } from "./phone-pins";
+import type { PhoneText } from "./phone-text";
+import { iconOf } from "./items";
 import { NARROW, raise } from "./remote";
 import { historyLayers } from "./remote-history";
 import { isSheetMessage, sheetSrc, type SheetMessage } from "./sheet";
@@ -116,13 +119,13 @@ function useViewportHeight() {
 const START_OVER_MS = 90_000;
 
 /** The Android app around the page (phone.ts): the links and searches it hands over, its update, its colours. */
-function usePhoneApp(app: { current: EmbedHandle | null }, close: () => void, sheet: (key: string) => void): AppUpdate | null {
+function usePhoneApp(app: { current: EmbedHandle | null }, close: () => void, sheet: (key: string) => void, setText: (t: PhoneText | null) => void, shows: (what: "panel" | "sheet") => void): AppUpdate | null {
   const [update, setUpdate] = useState<AppUpdate | null>(() => about()?.update ?? null);
   useEffect(() => {
     if (embed || !inPhoneApp()) return;
     history.replaceState(null, ""); // a reloaded page has no layers, whatever its entry says
     let left = 0;
-    const home = () => { close(); app.current?.reset(); };
+    const home = () => { close(); setText(null); shows("panel"); app.current?.reset(); };
     const away = () => {
       if (document.hidden) left = Date.now();
       else if (left && Date.now() - left > START_OVER_MS) home();
@@ -131,22 +134,28 @@ function usePhoneApp(app: { current: EmbedHandle | null }, close: () => void, sh
     const offs = [
       shareLook(),
       onApp("update", setUpdate),
-      onApp("search", ({ text }) => { home(); if (text) app.current?.type(text); app.current?.focus(); tell("keyboard"); }),
+      onApp("search", ({ text, listen }) => { home(); if (text) app.current?.type(text); if (listen) return void tell("listen"); app.current?.focus(); tell("keyboard"); }),
+      onApp("text", (text) => { home(); setText(text); }),
       onApp("link", (link) => {
         const to = phoneLink(link);
-        if ("elsewhere" in to) return raise("pal://hud", { text: "That link works on the machine pal runs on" });
+        if ("elsewhere" in to) { if (inOver()) tell("close"); return raise("pal://hud", { text: "That link works on the machine pal runs on" }); }
         if ("settings" in to) { location.search = to.settings; return; }
         home();
-        if ("bar" in to) return sheet(to.bar);
+        if ("bar" in to) { shows("sheet"); return sheet(to.bar); }
         if (to.open) app.current?.open(to.open);
         if (to.query) app.current?.type(to.query);
         if (to.filter) app.current?.filter(to.filter);
       }),
     ];
     return () => { document.removeEventListener("visibilitychange", away); for (const off of offs) off(); };
-  }, [app, close, sheet]);
+  }, [app, close, sheet, setText, shows]);
   return update;
 }
+
+/** A tablet or an unfolded phone, where a bar item stays open beside the root instead of over it (remote.css has the same line). */
+const WIDE_TOUCH = "(min-width: 760px) and (min-height: 560px) and (pointer: coarse)";
+const DOCKED = "pal.dock";
+type Docked = { key: string; line?: number; segment?: string; title: string };
 
 /** pal's mark (public/icon.svg), the strip's way to the panel. */
 const MARK = <svg viewBox="0 0 18 18" aria-hidden><rect x="3.5" y="2.5" width="4" height="13" rx="2" className="pal-remote__mark" /><rect x="9.5" y="7.25" width="6" height="3.5" rx="1.75" /></svg>;
@@ -164,7 +173,8 @@ const SLIDERS = <svg viewBox="0 0 18 18" aria-hidden><path d="M3 5h12M3 9h12M3 1
  * host what happens (embed-shell.ts).
  */
 const embed = embedOf(location.search);
-const strip = embed?.kind !== "panel", panel = embed?.kind !== "bar";
+const over = inOver();
+const strip = embed?.kind !== "panel" && !over, panel = embed?.kind !== "bar";
 
 export default function RemoteShell() {
   const scheme = useScheme();
@@ -183,7 +193,7 @@ export default function RemoteShell() {
   const [panelLayers, setPanelLayers] = useState(0), [sheetLayers, setSheetLayers] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
 
-  const onLook = useCallback(() => frame.current?.contentWindow?.postMessage({ pal: "sheet", look: hostLook } satisfies SheetMessage, location.origin), []);
+  const onLook = useCallback(() => { for (const f of [frame, dockFrame]) f.current?.contentWindow?.postMessage({ pal: "sheet", look: hostLook } satisfies SheetMessage, location.origin); }, []);
 
   /** The strip's item picker (an embed's, embed-picker.tsx), open under `x`. */
   const [picking, setPicking] = useState<number | null>(null);
@@ -203,7 +213,7 @@ export default function RemoteShell() {
   const full = embed?.kind === "bar" && touch && narrow;
   const [up, setUp] = useState(false);
   useEffect(() => { if (dropped) setUp(true); }, [dropped]);
-  const exited = () => { if (!isDropped.current) setUp(false); };
+  const exited = () => { if (isDropped.current) return; setUp(false); if (alone) tell("close"); };
   const card = usePull(touch, close), picker = usePull(touch, close);
   const bar = useRef<HTMLDivElement>(null);
   usePress(bar, ".pal-remote__strip", embed?.kind === "bar" ? (_el, x) => { setSheet(null); setPicking(x); } : undefined);
@@ -214,11 +224,31 @@ export default function RemoteShell() {
     emitHost("bar-hide", { keys: [...next] });
   };
   /** A glance card: its item's sheet (or the sheet of one of its lines), placed under the item on the strip when it is there. */
-  const glance = useCallback((key: string, line?: number) => {
+  const openItem = useCallback((key: string, line?: number) => {
     const item = document.querySelector<HTMLElement>(`.pal-remote__item[data-key="${CSS.escape(key)}"]`), r = item?.getBoundingClientRect();
     setSheet({ key, line, x: r ? r.left + r.width / 2 : window.innerWidth / 2, title: item?.getAttribute("aria-label") ?? key });
   }, []);
-  const update = usePhoneApp(app, close, glance);
+  // Wide enough for two: the item last opened stays beside the root.
+  const docks = useMedia(WIDE_TOUCH) && !embed && !over;
+  const [docked, setDocked] = useState<Docked | null>(() => { try { return JSON.parse(localStorage.getItem(DOCKED) ?? "null") as Docked | null; } catch { return null; } });
+  const dockFrame = useRef<HTMLIFrameElement>(null);
+  const dockItem = useCallback((d: Docked) => {
+    setDocked(d);
+    try { localStorage.setItem(DOCKED, JSON.stringify({ key: d.key, title: d.title })); } catch { /* the first item next time */ }
+    app.current?.reset();
+  }, []);
+  const glance = useCallback((key: string, line?: number) => { if (docks) dockItem({ key, line, title: key }); else openItem(key, line); }, [docks, dockItem, openItem]);
+  const beside = docks ? docked ?? (items[0] && { key: items[0].key, title: items[0].item.title || items[0].key }) : undefined;
+  const dock = useMemo(() => beside && <iframe ref={dockFrame} key={`${beside.key}:${beside.line}:${beside.segment ?? ""}`} className="pal-remote__dock" src={sheetSrc(beside.key, beside.line, beside.segment)} title={beside.title} allow="clipboard-write" />, [beside?.key, beside?.line, beside?.segment]);
+  const [text, setText] = useState<PhoneText | null>(null);
+  /** Over another app: nothing until the app says what it is for, then the panel, or one bar item's sheet alone. */
+  const [shown, setShown] = useState<"panel" | "sheet" | null>(null);
+  const update = usePhoneApp(app, close, openItem, setText, setShown);
+  const alone = over && shown === "sheet";
+  const [pinning, setPinning] = useState<{ key: string; title: string } | null>(null);
+  usePress(bar, ".pal-remote__item", inPhoneApp() ? (el) => { close(); setPinning({ key: el.dataset.key!, title: all.find((i) => i.key === el.dataset.key)?.title || el.getAttribute("aria-label") || "" }); } : undefined);
+  const endPin = useCallback(() => setPinning(null), []);
+  const pinCard = usePull(touch, endPin);
   const history = useMemo(() => embed ? { sync() {}, popped: () => false } : historyLayers({ push: () => window.history.pushState({ pal: true }, ""), go: (n) => window.history.go(n) }), []);
   useEffect(() => { history.sync(panelLayers + (sheet ? 1 + sheetLayers : 0)); }, [history, panelLayers, sheet, sheetLayers]);
   useEffect(() => {
@@ -235,6 +265,8 @@ export default function RemoteShell() {
     const on = (e: MessageEvent) => {
       if (e.origin !== location.origin || !isSheetMessage(e.data)) return;
       const m = e.data;
+      // The docked item keeps its place: only what belongs to the page is taken from it.
+      if (e.source === dockFrame.current?.contentWindow && !("ask" in m || "event" in m)) return;
       if ("size" in m) setHeight(m.size);
       else if ("hide" in m) close();
       else if ("layers" in m) setSheetLayers(m.layers);
@@ -263,13 +295,13 @@ export default function RemoteShell() {
   }, [dropped, close]);
 
   useEmbedShell(embed, { app, sheet, height, picker: picking === null ? null : pickerHeight(all.length, touch), close, back, full: full && (dropped || up), layers: embed?.kind === "bar" ? (dropped ? 1 + (sheet ? sheetLayers : 0) : 0) : panelLayers, scheme, onHide, onLook, all });
-  const remote = useMemo<AppRemote>(() => ({ touch, narrow, onGlance: glance, onLayers: setPanelLayers, handle: app, home: embed?.palette, onPick: embed ? (item, action) => emitHost("pick", picked(item, action)) : undefined, onDismiss: embed ? (reason) => emitHost("dismiss", { reason }) : undefined }), [touch, narrow, glance]);
+  const remote = useMemo<AppRemote>(() => ({ touch, narrow, onGlance: glance, onLayers: setPanelLayers, handle: app, dock, text, onSearch: (q) => { setText(null); app.current?.type(q); }, home: embed?.palette, onPick: embed ? (item, action) => emitHost("pick", picked(item, action)) : undefined, onDismiss: embed ? (reason) => emitHost("dismiss", { reason }) : undefined }), [touch, narrow, glance, dock, text]);
   /** A mouse wheel scrolls a strip wider than the page sideways, as a trackpad does. */
   const sideways = (e: WheelEvent<HTMLDivElement>) => { if (!e.deltaX && e.deltaY) e.currentTarget.scrollLeft += e.deltaY; };
   const shaped = bySide(items.filter((it) => !hidden.has(it.key)).map((it) => { const look = { ...defaultLook, ...it.look }; return { key: it.key, look, position: it.position, item: shapeItem(it.item, look) }; }).filter((it) => !it.item.hidden));
 
   return (
-    <div className="pal-remote" data-sheet={sheet ? "" : undefined} data-full={full || undefined}>
+    <div className="pal-remote" data-sheet={sheet ? "" : undefined} data-full={full || undefined} data-over={over ? shown ?? "" : undefined} onClick={over ? (e) => { if (e.target === e.currentTarget || (e.target as Element).classList.contains("pal-remote__main")) tell("close"); } : undefined}>
       {strip && <header className="pal-remote__top" ref={bar}>
         {embed?.opener && touch && <button type="button" className="pal-remote__opener" aria-label="Open pal" onClick={() => { close(); emitHost("toggle", {}); }}>{MARK}</button>}
         <div className="g-bar pal-remote__strip" data-theme={scheme} role="toolbar" aria-label="Bar items" onWheel={sideways} onContextMenu={embed?.kind === "bar" ? (e) => { e.preventDefault(); setSheet(null); setPicking(e.clientX); } : undefined}>
@@ -277,7 +309,7 @@ export default function RemoteShell() {
             {/* A pictured item is a button per part, as the menu bar draws it (`Draw::parts`): a segment's opens the sheet on that segment. */}
             {SIDES.map((side) => <div key={side} className="pal-remote__side" data-side={side}>{shaped[side].flatMap(({ key, look, item }) => partsOf(item).map((part, i) => {
               const segment = part === item ? undefined : item.segments?.[i - (partsOf(item).length - (item.segments?.length ?? 0))]?.id;
-              const open = sheet?.key === key && sheet.segment === segment;
+              const open = (docks ? beside : sheet)?.key === key && (docks ? beside : sheet)?.segment === segment;
               return (
                 <button
                   key={`${key}#${segment ?? ""}`}
@@ -286,7 +318,7 @@ export default function RemoteShell() {
                   data-key={key}
                   data-open={open || undefined}
                   aria-label={part.title || part.tooltip || item.tooltip || key}
-                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setPicking(null); setSheet(open ? null : { key, segment, x: r.left + r.width / 2, title: item.title || item.tooltip || key }); }}
+                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setPicking(null); if (docks) return dockItem({ key, segment, title: item.title || item.tooltip || key }); setSheet(open ? null : { key, segment, x: r.left + r.width / 2, title: item.title || item.tooltip || key }); }}
                 >
                   <MenubarItem item={part} look={look} dark={scheme === "dark"} />
                 </button>
@@ -299,6 +331,7 @@ export default function RemoteShell() {
         {!embed && <a className="pal-remote__settings" href="?settings" aria-label="Settings" title="Settings">{SLIDERS}</a>}
       </header>}
       {panel && <main className="pal-remote__main">
+        {text && <p className="pal-over__text">{text.text}</p>}
         <App remote={remote} />
       </main>}
       <Presence show={!!sheet} dur="base" onExited={exited}>
@@ -317,6 +350,21 @@ export default function RemoteShell() {
             <div className="pal-remote-sheet__scrim" onClick={close} aria-hidden />
             <div ref={picker.ref} className="pal-remote-sheet__card" role="dialog" aria-label="Items shown here" data-sized style={{ "--pal-sheet-h": `${pickerHeight(all.length, touch)}px` } as CSSProperties}>
               <ItemPicker all={all} hidden={hidden} onFlip={pick} touch={touch} />
+            </div>
+          </div>
+        )}
+      </Presence>
+      <Presence show={!!pinning} dur="base">
+        {pinning && (
+          <div className="pal-remote-sheet">
+            <div className="pal-remote-sheet__scrim" onClick={endPin} aria-hidden />
+            <div ref={pinCard.ref} className="pal-remote-sheet__card" role="dialog" aria-label={pinning.title} data-sized style={{ "--pal-sheet-h": "152px" } as CSSProperties}>
+              <p className="pal-pin__title">{pinning.title}</p>
+              {(["widget", "tile"] as const).map((as) => (
+                <button key={as} type="button" className="pal-pin__row" onClick={() => { const icon = items.find((i) => i.key === pinning.key)?.item.icon; void pinBar(pinning.key, pinning.title, iconOf(icon, pinning.title), as); endPin(); }}>
+                  {as === "widget" ? "Add to home screen" : "Add to Quick Settings"}
+                </button>
+              ))}
             </div>
           </div>
         )}

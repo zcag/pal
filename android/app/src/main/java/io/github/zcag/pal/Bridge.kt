@@ -10,7 +10,7 @@ import java.security.MessageDigest
 /** What the page may ask of the phone (app/src/phone.ts); every argument is text. */
 class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun about() = JSONObject().put("code", BuildConfig.VERSION_CODE).put("name", BuildConfig.VERSION_NAME)
-        .put("server", Prefs(a).server).put("update", Updater.state(a)).toString()
+        .put("server", Prefs(a).server).put("update", Updater.state(a)).put("tiles", Slots.list(a)).put("mic", Mic.there(a)).toString()
     @JavascriptInterface fun ready() = a.runOnUiThread { a.ready() }
     @JavascriptInterface fun look(json: String) { Look.save(a, json); a.runOnUiThread { a.paint() } }
     @JavascriptInterface fun haptic(kind: String) = a.runOnUiThread { a.haptic(kind) }
@@ -20,10 +20,21 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun launch(id: String) = a.runOnUiThread { Apps.launch(a, id) }
     @JavascriptInterface fun appInfo(id: String) = a.runOnUiThread { Apps.info(a, id) }
     @JavascriptInterface fun shortcuts(json: String) = Shortcuts.set(a, json)
+    @JavascriptInterface fun chips(json: String) = SearchWidget.chips(a, json)
+    @JavascriptInterface fun pinHome(json: String) = a.runOnUiThread { Shortcuts.pin(a, json) }
+    @JavascriptInterface fun pinTile(json: String) = a.runOnUiThread { Slots.add(a, json) }
+    @JavascriptInterface fun pinWidget(json: String) = a.runOnUiThread { ItemWidget.pin(a, json) }
+    @JavascriptInterface fun unpinTile(slot: String) = a.runOnUiThread { Slots.clear(a, slot) }
+    @JavascriptInterface fun run(link: String) { Run.link(a.applicationContext, link) }
+    @JavascriptInterface fun listen() = a.runOnUiThread { Mic.listen(a) }
+    @JavascriptInterface fun close() = a.runOnUiThread { a.leave() }
+    @JavascriptInterface fun replace(text: String) = a.runOnUiThread { a.replace(text) }
+    @JavascriptInterface fun full(path: String) = a.runOnUiThread { a.full(path) }
+    @JavascriptInterface fun toast(text: String) = a.runOnUiThread { Run.say(a.applicationContext, text) }
     @JavascriptInterface fun keyboard() = a.runOnUiThread { a.keyboard() }
     @JavascriptInterface fun checkUpdate() = Updater.check(a)
     @JavascriptInterface fun installUpdate() = Updater.install(a)
-    @JavascriptInterface fun addWidget() = a.runOnUiThread { CardsWidget.pin(a) }
+    @JavascriptInterface fun addWidget(kind: String) = a.runOnUiThread { if (kind == "search") SearchWidget.pin(a) else CardsWidget.pin(a) }
     @JavascriptInterface fun changeServer() = a.runOnUiThread { a.setup() }
 }
 

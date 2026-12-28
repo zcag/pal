@@ -3,6 +3,10 @@
 ## Unreleased
 
 - **pal for Android**: an app around pal's own page, with your phone's apps in root search, a home screen widget with pal's glance cards, a search tile, and "Search in pal" for selected text. Settings › General › Remote shows a code that sets it up, and it updates from your own machine ([pal on Android](android.md)).
+- **pal over any app on Android**: a search widget with a microphone and your most opened palettes and apps opens a small pal over the home screen, and one search covers the phone, pal, the web and the assistant.
+- **Select text in any Android app and tap pal**: translate it, fix its Turkish, save it as a todo, copy it to the computer; Replace puts the result back where the text was.
+- **Your own tiles and icons on Android**: hold a row for a Quick Settings tile or a home screen icon that runs it, or a bar item for a widget of it.
+- **An unfolded phone shows two halves**: the list, and the bar item you last opened beside it.
 - **The Android app's home is your phone's**: Frequent counts what you open on the phone, its own apps included, and the computer's apps, clipboard and switches stay out until you search for them.
 - **A page left open keeps up**: pal in a browser reloads itself after pal was updated on the machine, while you are not looking at it, and reconnects at once when you come back to it.
 - **pal on a tablet or an unfolded phone** fills the screen, with a bar sized for a finger.

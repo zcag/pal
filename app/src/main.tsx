@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { embedOf } from "./embed";
+import { inOver } from "./phone";
 import { isRemote } from "./remote";
 import { followTheme } from "./theme";
 import { DIAG_EVENT } from "./ui/virtual";
@@ -35,6 +36,7 @@ if (remote) document.documentElement.dataset.shell = bar ? "sheet" : "remote";
 const embed = remote ? embedOf(location.search) : null;
 if (embed) document.documentElement.dataset.embed = embed.kind;
 if (embed?.kind === "panel" && params.has("sheet")) document.documentElement.dataset.sheet = "";
+if (remote && !bar && inOver()) document.documentElement.dataset.over = "";
 if (remote && params.has("transparent")) document.documentElement.dataset.transparent = "";
 
 const page: Promise<{ default: ComponentType }> = gallery ? import("./gallery/Gallery") : settings ? import("./Settings") : hud ? import("./HudPage") : large ? import("./LargePage") : keycast ? import("./KeycastPage") : bar ? import("./BarPage") : remote ? import("./RemoteShell") : Promise.resolve({ default: App });

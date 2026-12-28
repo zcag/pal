@@ -248,6 +248,9 @@ A palette is described in two files, and each fact has one home:
   this palette's, and the Window switcher feature is its chord; Windows
   sets it), `dialog` (serves file dialogs: while an open or save panel is
   in front, the empty root's hint opens this palette; Files sets it),
+  `text` (an input palette that works on a text, such as Translate: the
+  Android app lists its first rows for a text selected or shared on the
+  phone, where a row's `paste` action replaces the selection),
   `front` (bundle ids of the apps whose being in front puts its rows
 first at the root, [below](#front-first-while-its-app-is-in-front)),
 `remember` (`false`: picks are not remembered and never reorder the

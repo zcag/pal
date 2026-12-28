@@ -1248,6 +1248,8 @@ export type ManifestPalette = {
   tap?: boolean;
   /** Serves file dialogs: while an open or save panel is in front, the empty root's hint opens this palette (its rows carry Use in dialog). Files sets it. */
   dialog?: boolean;
+  /** An input palette that works on a text (translate it, change its case): the Android app lists its rows for a text selected or shared on the phone, where a row's `paste` replaces the selection. */
+  text?: boolean;
   /** `false`: picks are not remembered and never reorder the rows, for a palette whose order is the point (OTP codes, an inbox, windows most recent first) or whose ids last one listing. Input and view palettes are never remembered. */
   remember?: boolean;
   /** Bundle ids (`com.google.Chrome`): while one of these apps is in front, the palette's rows that have the typed word lead the root, an exact name elsewhere included. Browser Tabs names the browsers. macOS only; `[palettes.<id>] front = false` turns it off. */
@@ -1450,6 +1452,8 @@ export type PaletteMeta = Pick<PaletteBase, "icon" | "columns" | "placeholder" |
   tap?: true;
   /** `ManifestPalette.dialog`: the file dialog hint opens this palette. */
   dialog?: true;
+  /** `ManifestPalette.text`: its rows are offered for a text selected or shared on a phone. */
+  text?: true;
   /** `ManifestPalette.remember`: picks are not remembered (absent means they are, unless the palette is input). */
   remember?: false;
   /** `ManifestPalette.front`: the apps in front that put its rows first at the root. */

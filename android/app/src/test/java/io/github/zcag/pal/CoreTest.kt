@@ -41,6 +41,13 @@ class CoreTest {
         assertEquals(1 to 3, cardGrid(110, 282))
     }
 
+    @Test fun `a link that acts is told from one that opens a place`() {
+        for (l in listOf("pal://run/a/b/c", "pal://hue/off", "pal://bar/a/b?action=x", "pal://copy?text=a")) assertEquals(l, true, acts(l))
+        for (l in listOf("pal://open/a/b?q=x", "pal://bar/a/b", "pal://settings/general", "pal://open", "")) assertFalse(l, acts(l))
+        assertEquals(true, opens("https://pal.example"))
+        assertFalse(opens("intent://x#Intent;end"))
+    }
+
     @Test fun `only the server's own origins hold the bridge`() {
         assertEquals(setOf("https://pal.example"), bridgeOrigins("https://pal.example"))
         assertEquals(setOf("http://box:7373", "https://box"), bridgeOrigins("http://box:7373"))

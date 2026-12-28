@@ -18,6 +18,20 @@ import javax.net.ssl.X509TrustManager
 object Net {
     fun get(c: Context, url: String) = call(c, url) { it.inputStream.bufferedReader().readText() }
 
+    fun post(c: Context, url: String, body: String): String {
+        val conn = open(c, url)
+        try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            if (conn.responseCode != 200 && conn.responseCode != 422) error("HTTP ${conn.responseCode}")
+            return (conn.errorStream ?: conn.inputStream).bufferedReader().readText()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun bytes(c: Context, url: String) = call(c, url) { it.inputStream.readBytes() }
 
     fun download(c: Context, url: String, to: File) =

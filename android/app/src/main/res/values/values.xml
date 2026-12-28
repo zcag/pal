@@ -2,8 +2,12 @@
 <resources>
     <string name="app_name">pal</string>
     <string name="search">Search</string>
-    <string name="search_in">Search in pal</string>
     <string name="widget_about">Search, and the cards from pal\'s glance strip</string>
+    <string name="voice">Search by voice</string>
+    <string name="cards_name">pal cards</string>
+    <string name="search_name">pal search</string>
+    <string name="widget_search_about">One search for this phone and your pal, with what you open most under it</string>
+    <string name="item_none">Hold an item in pal to put it here</string>
     <color name="icon_bg">#1F1F26</color>
     <color name="window">#f4f4f6</color>
     <bool name="light">true</bool>
@@ -17,6 +21,12 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <style name="Theme.Pal.Over">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Toast</item>
     </style>
     <string name="preview_weather">Weather</string>
     <string name="preview_weather_value">18°</string>

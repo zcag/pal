@@ -10,7 +10,7 @@
  * tab: those are answered on the page (`PAGE_COMMANDS`).
  */
 
-import { tell } from "./phone";
+import { inOver, inPhoneApp, tell } from "./phone";
 import { POPOVER_W } from "./ui/popover-size";
 
 type Target = { kind: "Any" } | { kind: string; label: string };
@@ -19,7 +19,7 @@ type Reply = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
 type Incoming = { id: number; ok?: unknown; err?: unknown } | { event: string; target: string | null; payload: unknown };
 
 /** The effects a remote pick hands the device (`effects::split_for_device`). */
-export type ClientEffects = { copy?: string | { text: string }; open?: string[]; hud?: string; large_type?: string; settings?: { page?: string | null; anchor?: string | null } };
+export type ClientEffects = { copy?: string | { text: string }; /** Only to the Android app: in place of the text selected there, else copied. */ paste?: string; open?: string[]; hud?: string; large_type?: string; settings?: { page?: string | null; anchor?: string | null } };
 
 /** Which page this document is, as the shell names a remote one: `main`, `bar` or `settings`. */
 export function pageOf(search: string): "main" | "bar" | "settings" {
@@ -109,6 +109,8 @@ export function install(): void {
     }
   };
   local = (event, payload) => deliver(event, null, payload);
+  /** The HUD's line; over another app the page is gone by then, so the phone says it. */
+  const hud = (text: string) => { if (!inOver() || !tell("toast", text)) deliver("pal://hud", null, { text }); };
 
   const send = (msg: unknown) => {
     const text = JSON.stringify(msg);
@@ -117,14 +119,15 @@ export function install(): void {
   };
 
   const runClient = async (client: ClientEffects) => {
+    if (client.paste !== undefined && !tell("replace", client.paste)) client = { ...client, copy: client.paste };
     if (client.copy !== undefined) {
       const text = typeof client.copy === "string" ? client.copy : client.copy.text;
       const ok = await copyText(text);
-      if (client.hud === undefined) deliver("pal://hud", null, { text: ok ? "Copied" : "Could not copy here" });
+      if (client.hud === undefined) hud(ok ? "Copied" : "Could not copy here");
       if (ok) device.copied?.(text);
     }
     for (const url of client.open ?? []) openUrl(url);
-    if (client.hud !== undefined) deliver("pal://hud", null, { text: client.hud });
+    if (client.hud !== undefined) hud(client.hud);
     if (client.large_type !== undefined) deliver("pal://large", null, { text: client.large_type });
     if (client.settings) settingsAt(client.settings.page, client.settings.anchor);
   };
@@ -165,6 +168,7 @@ export function install(): void {
       for (const event of new Set([...listeners.values()].map((l) => l.event))) ws.send(JSON.stringify({ listen: event }));
       ws.send(JSON.stringify({ visible: document.visibilityState === "visible" }));
       if (narrow) ws.send(JSON.stringify({ compact: narrow.matches }));
+      if (inPhoneApp()) ws.send(JSON.stringify({ phone: true }));
       for (const text of queue.splice(0)) ws.send(text);
       document.documentElement.dataset.remote = "connected";
     };
@@ -192,6 +196,7 @@ export function install(): void {
     const q = new URLSearchParams({ settings: "" });
     if (page) q.set("page", page);
     if (anchor) q.set("anchor", anchor);
+    if (inOver() && tell("full", `/?${q}`)) return;
     const ours = (() => { try { return window.top!.location.origin === location.origin ? window.top! : null; } catch { return null; } })();
     if (ours) ours.location.href = `/?${q}`;
     else window.open(`/?${q}`, "_blank", "noopener");

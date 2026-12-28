@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { Launcher, pickLevel, type LauncherHandle, type LauncherProps, type PanelMode, type PickRow } from "./Launcher";
 import { installMissing, missingInfo, opened } from "./store";
-import { PALETTES, WELCOME, iconOf } from "./items";
-import { countOpened, countPicked, homeNow, inPhoneApp, openPhoneApp, phoneApps, phoneHome, tell } from "./phone";
+import { FALLBACK, WELCOME, iconOf } from "./items";
+import { countOpened, countPicked, homeNow, inOver, inPhoneApp, openPhoneApp, phoneApps, phoneHome, tell } from "./phone";
+import { PIN_ACTIONS, pin, shareLead } from "./phone-pins";
+import { forText, pickTextRow, useTextHits, type PhoneText } from "./phone-text";
 import { mark, surface, useCore, usePrefs, useLiveViews } from "./core";
 import { Confirm, Presence, type ToastSpec } from "./ui";
 import { SHOWN_EVENT } from "./ui/virtual";
 import { usePageVisible } from "./visible";
 import type { Effect } from "./items";
-import type { Hit } from "./ui";
 import type { Item } from "./ui/types";
 /** The window to a design's fitted panel height (compact.rs `panel_fit`), or the full height back (`null`). */
 const panelFit = (height: number | null) => { invoke("panel_fit", { height }).catch(() => {}); };
@@ -42,39 +43,46 @@ export type AppRemote = {
   onDismiss?: (reason: "escape" | "pick") => void;
   /** Too narrow for the panel's layout (a phone): no detail pane beside the list (Launcher `narrow`). */
   narrow: boolean;
+  /** Beside the root on a wide touch screen: a bar item kept open (Launcher `dock`). */
+  dock?: ReactNode;
+  /** A text the phone handed over: the root is what can be done with it (phone-text.ts), until `onSearch` types it as a query. */
+  text?: PhoneText | null;
+  onSearch?: (text: string) => void;
 };
 
-/** The palettes that lead the phone's home, for the Android app's long-press menu. */
-function shortcuts(home: Hit[]) {
-  tell("shortcuts", JSON.stringify(home.filter((h) => h.item.palette === PALETTES && h.item.group).slice(0, 3).map((h) => ({ title: h.item.name, link: `pal://open/${h.item.id}` }))));
-}
+const PINS: LauncherProps["pins"] = { actions: PIN_ACTIONS, run: (item, action, link) => { void pin(item, action, link); } };
 
 export default function App({ remote }: { remote?: AppRemote }) {
   const launcher = useRef<LauncherHandle>(null);
   const home = !!remote;
   const start = remote?.home;
   const reset = useCallback(() => { launcher.current?.reset(); if (start) launcher.current?.open(start); }, [start]);
-  const hide = useCallback(() => { if (home) reset(); else invoke("hide"); }, [home, reset]);
+  const hide = useCallback(() => { if (home) reset(); else invoke("hide"); if (inOver()) tell("close"); }, [home, reset]);
   const dismiss = remote?.onDismiss;
   const escaped = useCallback(() => { dismiss?.("escape"); hide(); }, [dismiss, hide]);
   const picked = useCallback(() => { dismiss?.("pick"); hide(); }, [dismiss, hide]);
   useImperativeHandle(remote?.handle, () => ({ back: () => launcher.current?.back(), open: (p) => launcher.current?.open(p), type: (q) => launcher.current?.type(q), filter: (id) => launcher.current?.filter(id), focus: () => launcher.current?.focus(true), reset }), [reset]);
   const { sources, version, bump, showing, search: coreSearch, inline, fallback, lateFallback, suggest, history, dialog, forget, detail, view, pick: corePick, refresh } = useCore(picked);
-  const told = remote?.onPick;
+  const told = remote?.onPick, onSearch = remote?.onSearch;
   const touch = !!remote?.touch;
   // On a touch screen: no first-run tips (they teach the machine's hotkeys). Inside the Android app the phone's own apps lead what is typed, and the home is the phone's (phone.ts).
+  const text = remote?.text, textHits = useTextHits(text, sources, fallback, bump);
   const latest = useRef({ sources, glance: [] as Glance });
   latest.current.sources = sources;
   const search = useCallback<NonNullable<LauncherProps["search"]>>(async (q, scope, ctx, onPartial) => {
-    const hits = await coreSearch(q, scope, ctx, onPartial);
+    const found = await coreSearch(q, scope, ctx, onPartial);
+    const hits = text ? found.map((h) => (h.item.actions ? { ...h, item: { ...h.item, actions: forText(h.item.actions, text.editable) } } : h)) : found;
     if (!touch || scope) return hits;
-    if (inPhoneApp() && !q.trim()) { const own = phoneHome(hits, latest.current.sources, latest.current.glance.map((g) => g.key)); shortcuts(own); return own; }
+    if (text && !q.trim()) return textHits();
+    if (inPhoneApp() && !q.trim()) { const own = phoneHome(hits, latest.current.sources, latest.current.glance.map((g) => g.key)); void shareLead(own); return own; }
     return [...phoneApps(q), ...hits.filter((h) => h.item.palette !== WELCOME)];
-  }, [coreSearch, touch]);
-  const pick = useCallback<LauncherProps["onPick"]>((item, query, action, ctx) => { if (openPhoneApp(item, action)) return hide(); told?.(item, action); if (!showing.current) countPicked(item, latest.current.sources); return corePick(item, query, action, ctx); }, [corePick, told, hide, showing]);
-  const now = useCallback(async (order: string[]) => { const rows = await suggest(order); return inPhoneApp() ? homeNow(rows, latest.current.sources) : rows; }, [suggest]);
+  }, [coreSearch, touch, text, textHits]);
+  const pick = useCallback<LauncherProps["onPick"]>((item, query, action, ctx) => { if (text && pickTextRow(item, text, { copy: (t) => { tell("copy", t); hide(); }, search: (t) => onSearch?.(t), run: (l) => { tell("run", l); hide(); } })) return; if (text && item.palette === FALLBACK) query = text.text; if (openPhoneApp(item, action)) return hide(); told?.(item, action); if (!showing.current) countPicked(item, latest.current.sources); return corePick(item, query, action, ctx); }, [corePick, told, hide, showing, text, onSearch]);
+  const now = useCallback(async (order: string[]) => { const rows = await (text ? [] : suggest(order)); return inPhoneApp() ? homeNow(rows, latest.current.sources) : rows; }, [suggest, text]);
   const entered = useCallback((palette: string) => { countOpened(palette); opened(palette); }, []);
-  const prefs = usePrefs();
+  const own = usePrefs();
+  // One box for the phone and pal: the web and the rest of "Use it with" are always under what was found.
+  const prefs = useMemo(() => (inPhoneApp() ? { ...own, fallbacksAlways: true } : own), [own]);
   // The glance strip's cards (glance.rs): read on every show and every few seconds, the bar items' last renders, so the strip says what the bar says.
   const [glance, setGlance] = useState<Glance>([]);
   latest.current.glance = glance;
@@ -197,7 +205,7 @@ export default function App({ remote }: { remote?: AppRemote }) {
 
   return (
     <>
-      <Launcher ref={launcher} sources={sources} search={search} inline={inline} fallback={fallback} lateFallback={lateFallback} suggest={now} history={history} dialog={inPhoneApp() ? undefined : dialog} prefs={prefs} detail={detail} view={view} version={version} mark={mark} onHide={escaped} onPick={pick} onSettings={() => invoke("settings_open")} onRefresh={refresh} onWelcome={welcome} onLink={link} onForget={forget} onPickReply={pickReply} onViewOpen={viewOpen} surface={surface} onCompact={() => invoke("settings_set", { key: "general.compact", value: !prefs.compact }).catch(() => {})} onPanelMode={(palette, mode) => invoke<PanelMode>("panel_mode", { palette, mode })} onPanelFit={panelFit} onHoldDrawn={() => invoke("panel_reveal").catch(() => {})} glance={glance} onGlance={remote?.onGlance ?? glanceOpen} missing={missingInfo} onInstallMissing={installMissing} onOpened={entered} asking={!!ask} touch={remote?.touch} narrow={remote?.narrow} onLayers={remote?.onLayers} />
+      <Launcher ref={launcher} sources={sources} search={search} inline={inline} fallback={fallback} lateFallback={lateFallback} suggest={now} history={history} dialog={inPhoneApp() ? undefined : dialog} prefs={prefs} detail={detail} view={view} version={version} mark={mark} onHide={escaped} onPick={pick} onSettings={() => invoke("settings_open")} onRefresh={refresh} onWelcome={welcome} onLink={link} onForget={forget} onPickReply={pickReply} onViewOpen={viewOpen} surface={surface} onCompact={() => invoke("settings_set", { key: "general.compact", value: !prefs.compact }).catch(() => {})} onPanelMode={(palette, mode) => invoke<PanelMode>("panel_mode", { palette, mode })} onPanelFit={panelFit} onHoldDrawn={() => invoke("panel_reveal").catch(() => {})} glance={text ? undefined : glance} pins={inPhoneApp() ? PINS : undefined} dock={remote?.dock} onGlance={remote?.onGlance ?? glanceOpen} missing={missingInfo} onInstallMissing={installMissing} onOpened={entered} asking={!!ask} touch={remote?.touch} narrow={remote?.narrow} onLayers={remote?.onLayers} />
       {panel && createPortal(<Presence show={!!ask}>{ask && <Confirm title={ask.title} message={ask.message} action={ask.ok} onConfirm={() => answer(true)} onCancel={() => answer(false)} />}</Presence>, panel)}
     </>
   );

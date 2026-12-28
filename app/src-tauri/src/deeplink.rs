@@ -722,6 +722,29 @@ fn run(app: &AppHandle, route: Route, trusted: bool) {
     }
 }
 
+/// A link that acts, for a phone's tile or icon (phone.rs): run and its
+/// answer handed back, with the device's part under `client`, where a link
+/// opened on this machine shows it here. What only shows something is the
+/// phone's own to open.
+pub async fn run_for_device(app: &AppHandle, link: &str, window: &str) -> Result<Value, String> {
+    let host = app.try_state::<Arc<Host>>().map(|h| h.inner().clone()).ok_or("pal is still starting")?;
+    match parse(link)? {
+        Route::Run { source, id, action, args, values, fill: None } if known_palette(app, &source) => {
+            let values = values.map(|v| serde_json::to_value(v).unwrap_or(Value::Null));
+            index::run_pick_from(app, &host, &source, &index::Pick { id: &id, action: action.as_deref(), args: args.as_ref(), values: values.as_ref(), ..Default::default() }, window).await
+        }
+        Route::Run { source, .. } => Err(format!("no palette {}/{}", source.extension, source.palette)),
+        Route::Command { id } => commands::pick(app, &id, None, None, window).await,
+        Route::Bar { key, action: Some(action) } => crate::bar::action(app, &key, &action, "link", window, None, None).await,
+        Route::Ext { extension, route, params } => {
+            let r = host.request("link", json!({ "extension": extension, "route": route, "params": params })).await?;
+            effects::apply_from(app, r, window).await
+        }
+        Route::Copy { text } => effects::apply(app, json!({ "copy": text })).await.map(|_| json!({ "client": { "hud": "Copied on the computer" } })),
+        _ => Err("that link only opens something".into()),
+    }
+}
+
 /// An app-level effect (`copy`, `paste`, `open`) run as a pick's would be;
 /// a refusal that came back as a toast (a paste without Accessibility) is
 /// the HUD's line, since no panel is up to carry it.

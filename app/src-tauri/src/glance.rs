@@ -47,26 +47,21 @@ pub struct Card {
 /// The cards for the configured items, in the configured order: enabled, rendered, not hidden.
 #[tauri::command]
 pub fn glance_items(app: AppHandle) -> Vec<Card> {
-    let config = settings::config(&app);
-    config
-        .general
-        .glance
-        .iter()
-        .filter(|k| config.bar.item(k).enabled)
-        .filter_map(|k| {
-            let e = bar::entry(&app, k)?;
-            let i = e.last?;
-            if i.hidden {
-                return None;
-            }
-            let count = i.count();
-            let ext = k.split('/').next().unwrap_or_default();
-            let label = Palettes::with(&app, |reg| reg.iter().find(|r| r.source.extension == ext).map(|r| r.ext_title.clone())).unwrap_or(e.manifest.title);
-            let lines = i.glance.map(|g| g.lines).unwrap_or_default();
-            Some(Card { key: k.clone(), label, title: i.title, count, tooltip: i.tooltip, icon: i.icon, color: i.color, urgent: i.urgent, progress: i.progress, lines })
-        })
-        .take(MAX)
-        .collect()
+    settings::config(&app).general.glance.iter().filter_map(|k| card(&app, k)).take(MAX).collect()
+}
+
+/// What an item says as a card; none for one that is off, not rendered yet or hidden.
+pub fn card(app: &AppHandle, key: &str) -> Option<Card> {
+    if !settings::config(app).bar.item(key).enabled {
+        return None;
+    }
+    let e = bar::entry(app, key)?;
+    let i = e.last.filter(|i| !i.hidden)?;
+    let count = i.count();
+    let ext = key.split('/').next().unwrap_or_default();
+    let label = Palettes::with(app, |reg| reg.iter().find(|r| r.source.extension == ext).map(|r| r.ext_title.clone())).unwrap_or(e.manifest.title);
+    let lines = i.glance.map(|g| g.lines).unwrap_or_default();
+    Some(Card { key: key.to_string(), label, title: i.title, count, tooltip: i.tooltip, icon: i.icon, color: i.color, urgent: i.urgent, progress: i.progress, lines })
 }
 
 /// A card's Enter or click: the panel hides and the item is clicked, as on

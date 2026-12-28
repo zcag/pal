@@ -140,13 +140,18 @@ const DEVICE: [&str; 3] = ["copy", "hud", "large_type"];
 /// page to run (the clipboard, a URL opened in the browser, the HUD and
 /// Large Type drawn in the page); the rest stays and runs on this machine.
 /// A path or an app given to `open` is this machine's; a URL is the device's.
-fn split_for_device(mut envelope: Value) -> Value {
+/// A text to paste is this machine's too, but from the Android app (`phone`),
+/// which puts it where the person selected or copies it.
+fn split_for_device(mut envelope: Value, phone: bool) -> Value {
     let Some(obj) = envelope.as_object_mut() else { return envelope };
     let mut client = serde_json::Map::new();
     for k in DEVICE {
         if let Some(v) = obj.remove(k) {
             client.insert(k.to_string(), v);
         }
+    }
+    if phone && is_text(obj.get("paste")) {
+        client.insert("paste".into(), obj.remove("paste").unwrap_or_default()["text"].take());
     }
     let is_url = |s: &str| url::Url::parse(s).is_ok_and(|u| u.scheme() != "file" && u.scheme().len() > 1);
     let urls: Vec<Value> = match obj.get("open") {
@@ -169,10 +174,14 @@ fn split_for_device(mut envelope: Value) -> Value {
     envelope
 }
 
+fn is_text(paste: Option<&Value>) -> bool {
+    paste.is_some_and(|p| p["text"].is_string())
+}
+
 /// The effects for a pick from `window` (the panel, the bar popover, or a
 /// remote page): whatever hides, hides that one.
 pub async fn apply_from(app: &AppHandle, envelope: Value, window: &str) -> Result<Value, String> {
-    let envelope = if crate::remote::is_remote(window) { split_for_device(envelope) } else { envelope };
+    let envelope = if crate::remote::is_remote(window) { split_for_device(envelope, crate::remote::phone(window)) } else { envelope };
     if let Some(what) = envelope.get("copy") {
         let copy: clipboard::Copy = serde_json::from_value(what.clone()).map_err(|e| format!("bad copy effect: {e}"))?;
         let feedback = copied_text(&copy);
@@ -312,15 +321,16 @@ mod tests {
 
     #[test]
     fn a_remote_pick_hands_the_device_its_effects() {
-        let e = split_for_device(json!({ "copy": "x", "hud": "Saved", "open": ["https://a.example", "/tmp/f.txt"], "paste": { "text": "y" } }));
+        let e = split_for_device(json!({ "copy": "x", "hud": "Saved", "open": ["https://a.example", "/tmp/f.txt"], "paste": { "text": "y" } }), false);
         assert_eq!(e["client"], json!({ "copy": "x", "hud": "Saved", "open": ["https://a.example"] }));
         assert_eq!(e["open"], json!(["/tmp/f.txt"]), "a path opens on this machine");
         assert_eq!(e["paste"], json!({ "text": "y" }), "a paste is this machine's");
         assert!(e.get("copy").is_none());
-        let only_url = split_for_device(json!({ "open": "https://a.example" }));
+        let only_url = split_for_device(json!({ "open": "https://a.example" }), false);
         assert!(only_url.get("open").is_none());
         assert_eq!(only_url["client"]["open"], json!(["https://a.example"]));
-        let none = split_for_device(json!({ "keep": true }));
+        assert_eq!(split_for_device(json!({ "paste": { "text": "y" } }), true)["client"]["paste"], "y");
+        let none = split_for_device(json!({ "keep": true }), false);
         assert!(none.get("client").is_none());
     }
 

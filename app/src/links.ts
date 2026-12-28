@@ -7,6 +7,7 @@
  */
 import type { Level } from "./Launcher";
 import { PALETTES, WELCOME } from "./items";
+import { PHONE_APPS } from "./phone";
 import type { Item } from "./ui/types";
 
 export const SCHEME = "pal";
@@ -41,7 +42,7 @@ export function linkFor(level: Level, item: Item | undefined, queryText = ""): s
     return `${base}bar/${paletteOf(level.key)}${query([["action", item.id]])}`;
   }
   if (item) {
-    if (item.palette === WELCOME) return;
+    if (item.palette === WELCOME || item.palette === PHONE_APPS) return;
     if (item.palette === PALETTES) return `${base}open/${paletteOf(item.id)}`;
     if (item.palette === COMMANDS) return `${base}commands/${enc(item.id)}`;
     if (!item.palette) return;

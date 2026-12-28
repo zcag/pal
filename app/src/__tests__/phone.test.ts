@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { forText } from "../phone-text";
 import type { SourceInfo } from "../items";
 import { appHits, counted, homeHits, homeNow, namedBy, phoneLink } from "../phone";
 import type { Hit } from "../ui";
@@ -37,4 +38,11 @@ test("the code names the private authority only where there is one to check", ()
   const app = { version: null, ca: "ab" };
   expect(pairLink({ url: "https://pal.example", token: "t", app })).toBe("https://pal.example/app#ca=ab&token=t");
   expect(pairLink({ url: "http://box:7373", token: "t", app })).toBe("http://box:7373/app#token=t");
+});
+
+test("a row picked for a selected text replaces it first; for a shared one it is not pasted", () => {
+  const actions = [{ id: "copy", title: "Copy" }, { id: "paste", title: "Paste" }];
+  expect(forText(actions, true)!.map((a) => a.title)).toEqual(["Replace", "Copy"]);
+  expect(forText(actions, false)!.map((a) => a.title)).toEqual(["Copy"]);
+  expect(forText([{ id: "open", title: "Open" }], true)!.map((a) => a.title)).toEqual(["Open"]);
 });

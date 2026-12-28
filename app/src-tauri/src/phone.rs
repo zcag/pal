@@ -78,11 +78,14 @@ struct Card {
     link: String,
 }
 
-/// `/__pal/cards.json`: the glance strip's cards (`general.glance`) as they are now.
-pub async fn cards(app: &AppHandle, headers: &HeaderMap) -> Response {
+/// `/__pal/cards.json`: the glance strip's cards (`general.glance`) as they are now, or those of the bar items in `keys` (a widget or a tile of one item).
+pub async fn cards(app: &AppHandle, headers: &HeaderMap, keys: Option<Vec<String>>) -> Response {
     crate::remote::draw_a_while(app).await;
     let app = app.clone();
-    let cards = tokio::task::spawn_blocking(move || glance::glance_items(app.clone()).into_iter().map(|c| card(&app, c)).collect::<Vec<_>>()).await.unwrap_or_default();
+    let cards = tokio::task::spawn_blocking(move || {
+        let cards = keys.map_or_else(|| glance::glance_items(app.clone()), |k| k.iter().filter_map(|k| glance::card(&app, k)).collect());
+        cards.into_iter().map(|c| card(&app, c)).collect::<Vec<_>>()
+    }).await.unwrap_or_default();
     let body = serde_json::json!({ "cards": cards }).to_string();
     let tag = format!("\"{}\"", sha2::Sha256::digest(&body).iter().take(8).map(|b| format!("{b:02x}")).collect::<String>());
     if headers.get(header::IF_NONE_MATCH).is_some_and(|v| v.as_bytes() == tag.as_bytes()) {
@@ -149,6 +152,41 @@ fn brand(name: &str) -> Option<[u8; 3]> {
     rgb.iter().any(|&c| c > 70).then_some(rgb)
 }
 
+// ---- what a tile or an icon on the home screen runs --------------------------
+
+/// Who a `run` is to the core: a remote page, so what belongs to a device goes back to it.
+const RUNNER: &str = "remote:tile:main";
+
+/// `POST /__pal/run`, a `pal://` link that acts, from a tile or an icon the
+/// person put on their phone: run with nothing asked, as a pick on the
+/// remote page is. Answers what the phone does with it: `say` a line,
+/// `copy` a text, `open` addresses, or go to `link` when it needs the panel.
+pub async fn run(app: &AppHandle, link: &str) -> Response {
+    match crate::deeplink::run_for_device(app, link, RUNNER).await {
+        Ok(r) => axum::Json(answer(link, &r)).into_response(),
+        Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, axum::Json(serde_json::json!({ "say": e }))).into_response(),
+    }
+}
+
+fn answer(link: &str, r: &serde_json::Value) -> serde_json::Value {
+    let client = &r["client"];
+    let copy = client["copy"].as_str().or_else(|| client["copy"]["text"].as_str());
+    let toast = [r["toast"]["title"].as_str(), r["toast"]["message"].as_str()].into_iter().flatten().collect::<Vec<_>>().join(": ");
+    let say = client["hud"].as_str().map(str::to_string).or((!toast.is_empty()).then_some(toast)).or(client["large_type"].as_str().map(str::to_string));
+    let mut out = serde_json::json!({ "say": say, "copy": copy, "open": client["open"] });
+    if ["push", "show", "view", "form"].iter().any(|k| r.get(*k).is_some()) {
+        let push = &r["push"];
+        let from: Vec<&str> = link.split("://").nth(1).unwrap_or_default().split(['/', '?']).collect();
+        out["link"] = match (push["extension"].as_str(), push["palette"].as_str(), from.as_slice()) {
+            (Some(e), Some(p), _) if push["args"].is_null() => format!("pal://open/{e}/{p}").into(),
+            (_, _, ["run", e, p, ..]) => format!("pal://open/{e}/{p}").into(),
+            (_, _, ["bar", e, i, ..]) => format!("pal://bar/{e}/{i}").into(),
+            _ => serde_json::Value::Null,
+        };
+    }
+    out
+}
+
 /// How long the items keep rendering for a widget that asked with no page open.
 pub const DRAW_FOR: std::time::Duration = std::time::Duration::from_secs(20);
 /// What the items get to render in before the first answer.
@@ -163,6 +201,16 @@ mod tests {
         assert_eq!(says(Some(3), Some("Mail"), Some("3 unread\nmore")), ("3".into(), Some("3 unread".into())));
         assert_eq!(says(None, Some("6°"), None), ("6°".into(), None));
         assert_eq!(says(None, None, Some("Nothing on")), ("Nothing on".into(), None));
+    }
+
+    #[test]
+    fn a_run_answers_what_the_phone_does_with_it() {
+        let v = answer("pal://run/a/b/c", &serde_json::json!({ "client": { "copy": { "text": "x" }, "hud": "Done" } }));
+        assert_eq!((v["say"].as_str(), v["copy"].as_str()), (Some("Done"), Some("x")));
+        assert_eq!(answer("pal://run/a/b/c", &serde_json::json!({ "toast": { "title": "No", "message": "why" } }))["say"], "No: why");
+        assert_eq!(answer("pal://run/a/b/c?args=1", &serde_json::json!({ "form": {} }))["link"], "pal://open/a/b");
+        assert_eq!(answer("pal://run/a/b/c", &serde_json::json!({ "push": { "extension": "d", "palette": "e" } }))["link"], "pal://open/d/e");
+        assert_eq!(answer("pal://bar/a/i?action=x", &serde_json::json!({ "view": {} }))["link"], "pal://bar/a/i");
     }
 
     #[test]

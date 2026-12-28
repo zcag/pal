@@ -84,6 +84,21 @@ fun apkProblem(ownPackage: String, ownSigners: Set<String>, apkPackage: String?,
     else -> null
 }
 
+/** Whether a link does something on the machine rather than open a place in pal, as `phoneLink` in phone.ts reads it. */
+fun acts(link: String): Boolean {
+    val (path, query) = link.substringAfter("://", "").let { it.substringBefore('?') to it.substringAfter('?', "") }
+    val parts = path.split('/').filter { it.isNotEmpty() }
+    return when (parts.firstOrNull()) {
+        null, "show", "toggle", "open", "settings" -> false
+        "bar" -> query.split('&').any { it.startsWith("action=") }
+        else -> true
+    }
+}
+
+private val outside = setOf("http", "https", "mailto", "tel", "sms", "geo", "spotify", "tg", "whatsapp")
+/** Whether another app may be opened with [url]. */
+fun opens(url: String) = url.substringBefore(':', "").lowercase() in outside
+
 /** One of the widget's cards, as the server drew it (phone.rs). */
 class Card(val label: String, val value: String, val sub: String?, val tint: String?, val icon: String?, val cover: String?, val progress: Double?, val link: String) {
     companion object {
