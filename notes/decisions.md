@@ -2454,3 +2454,13 @@ Cagdas: "when chrome is focused its items are ranked much much higher, so i can 
 - **Swipes in Wisp's popover match Wisp's own list** (right is To do); left is Read, then Done once read. Each can be undone, since a mark is easy to make by accident.
 - **Reply from a long press opens the conversation**, not the search row's field: that sits at the top, away from the thumb and the keyboard.
 - **Tapping the panel open does not raise the keyboard**: the list is what a finger wants first.
+
+## pal for Android (2026-12-28)
+
+- **A shell, not an app**: everything seen is the page the machine serves, the widget's cards included (drawn in `phone.rs`, icons as PNG), so a phone follows `make app` / `make install-linux` with no new APK. `android/` holds only what needs Android: the bridge, phone apps, widget, tile, updater, certificate trust.
+- **Updates come from the user's own pal** (`/app/version.json`), not a store or GitHub: the one server the app already trusts, and the key is the builder's. Checked by hash, package and signer before Android sees it. A silent install also needs `canRequestPackageInstalls`, not only Android 12, so the page promises "by itself" only then.
+- **A private authority is trusted by the app alone**, for the one address, by a fingerprint shown or carried in the code: no user certificate on the phone.
+- **Back asks the page's history (`history.state`)**, not only `WebView.canGoBack`: with a layer opened by shared text, `goBack` left the app instead of closing it (Chromium skips entries pushed without a touch).
+- **`historyLayers` pushes nothing while a walk back is under way**: `go` is asynchronous and took back the entry pushed after it, so a link that closed a sheet and opened a palette lost its layer.
+- **Links that act stay on the machine**: another app on the phone can send any `pal://` link, so only the ones that show something are followed.
+- **No push**: nothing in pal waits on a person who is away; the extensions' services have their own.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **pal for Android**: an app around pal's own page, with your phone's apps in root search, a home screen widget with pal's glance cards, a search tile, and "Search in pal" for selected text. Settings › General › Remote shows a code that sets it up, and it updates from your own machine ([pal on Android](android.md)).
+- **A page left open keeps up**: pal in a browser reloads itself after pal was updated on the machine, while you are not looking at it, and reconnects at once when you come back to it.
+- **pal on a tablet or an unfolded phone** fills the screen, with a bar sized for a finger.
+- **Back on a phone clears what you typed** before it leaves pal.
 - **pal on any web page with one tag**: `<script type="module" src="https://pal.lan/__pal/embed.js">` puts pal's bar across the top and the panel on shift P, follows the page's light or dark, and gives the page `window.pal` to open pal from its own menus. Nothing shows until you allow the site ([pal inside other web apps](embed.md)).
 - **A site asks before it shows pal**: the first time a page with the tag opens, Settings › General › Remote lists it with Allow and Deny, instead of you copying its address in.
 - **pal takes on the site's look**: a page sets pal's theme tokens (`--pal-accent`, `--pal-bg`, `--pal-font-ui`, the radii…) in its own CSS, light and dark, and pal's bar and panel on it match and follow the page's theme flips; `pal.theme({...})` does it from code.

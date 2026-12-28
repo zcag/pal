@@ -16,9 +16,9 @@ panel, the bar, Settings, the store, every extension. Status: in progress.
   same commands as in the app; there is no second implementation of any
   command, page or capability.
 - Off by default; a switch in Settings turns it on.
-- Non-goals for now: a native mobile app (the browser page comes first and
-  a shell around it later is cheap), several pals federated into one list,
-  pal running in a browser without a machine behind it.
+- Non-goals for now: several pals federated into one list, pal running in
+  a browser without a machine behind it. A native mobile UI is one too:
+  the Android app (docs/android.md) is a shell around this same page.
 
 ## How pal is split, and the seam chosen
 
@@ -149,6 +149,18 @@ atc does) nor carrying the token (`[remote] token`, made on first enable,
 shown and replaced in Settings, sent once as `?token=` and kept as a
 cookie). A remote page can run anything marko's extensions can, so this
 is not optional.
+
+The Android app's own files (`/app`, `/app/version.json`, `pal.apk`,
+`ca.crt`) need no sign-in: a phone asks before it has one, and there is
+nothing private in them. Its widget's cards (`/__pal/cards.json`) do.
+
+## A page left open
+
+On connecting, a page is sent `pal://build`, a hash of the served index.
+When a reconnect brings another one the page is older than its server and
+reloads, only while hidden or just shown, so nothing goes from under
+anyone's hands. Files named by their hash are cached for good, the index
+never.
 
 ## Settings and config
 
