@@ -293,7 +293,7 @@ mod tests {
         let cands = || vec![one("files"), one("web"), one("docker"), one("calc"), one("url")];
         assert_eq!(ids(&order(cands(), &["calc".into(), "missing".into(), " web ".into()])), ["calc", "web", "files", "docker", "url"], "named first (trimmed, a missing id skipped), then as they came");
         assert_eq!(ids(&order(cands(), &[])), ["files", "web", "docker", "calc", "url"]);
-        assert_eq!(pal_core::config::DEFAULT_FALLBACKS, [WEB, URL, "quicklinks", "calc", "files"]);
+        assert_eq!(pal_core::config::DEFAULT_FALLBACKS, [WEB, "atc/sessions", URL, "quicklinks", "calc", "files"]);
         assert_eq!(c.general.fallbacks, pal_core::config::DEFAULT_FALLBACKS.map(String::from).to_vec());
     }
 }

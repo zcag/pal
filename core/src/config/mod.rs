@@ -374,7 +374,7 @@ impl Default for General {
 }
 
 /// `general.fallbacks` when unset: the shell's two rows, then the bundled palettes that opt in.
-pub const DEFAULT_FALLBACKS: [&str; 5] = ["web", "url", "quicklinks", "calc", "files"];
+pub const DEFAULT_FALLBACKS: [&str; 6] = ["web", "atc/sessions", "url", "quicklinks", "calc", "files"];
 /// `[general] root_first` unset: what is open, then what can be opened.
 pub const DEFAULT_ROOT_FIRST: [&str; 5] = ["browser-tabs/tabs", "windows/windows", "pal/commands", "apps/apps", "pal/palettes"];
 /// `general.search_engine` when unset.

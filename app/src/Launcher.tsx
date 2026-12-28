@@ -60,6 +60,8 @@ export type Prefs = {
   backspaceBack: boolean;
   /** `fallbacks_always`: the fallback rows under the hits too, not only when nothing matched. */
   fallbacksAlways: boolean;
+  /** How many of them go right under the first section when something did match (the Android app's one box for everything); the late ones are not asked for. */
+  fallbacksLead?: number;
   /** `search_history`: Up at the top of an empty root recalls the last queries. */
   searchHistory: boolean;
   /** `now`: the palette ids whose `suggest()` rows lead the empty root, in order. */
@@ -110,17 +112,21 @@ export function withLate(fallback: Hit[], late: Hit[]): Hit[] {
 /**
  * The root's rows in order. Typed: the inline sections (each under its
  * palette's title), the index's hits (under their palettes), then the
- * fallback rows (only with nothing else, unless `always`). Empty: the
+ * fallback rows (only with nothing else, unless `always`; else the first
+ * `lead` of them under the first section). Empty: the
  * welcome tips, what needs attention (a failed extension), the
  * extensions' suggestions ("Now", "Clipboard"), the Frequent rows, the
  * recently used files, then the rest as the core ordered it. A row's
  * `group` is its section; else its palette's title.
  */
-export function rootHits(query: string, found: Hit[], inline: Hit[], fallback: Hit[], suggested: Hit[], always: boolean, titleOf: (key: string) => string): Hit[] {
+export function rootHits(query: string, found: Hit[], inline: Hit[], fallback: Hit[], suggested: Hit[], always: boolean, titleOf: (key: string) => string, lead = 0): Hit[] {
   const label = (h: Hit): Hit => ({ ...h, item: { ...h.item, section: h.item.group ?? titleOf(h.item.palette!) } });
   if (query) {
-    const rows = [...inline, ...found];
-    return [...rows, ...(rows.length === 0 || always ? fallback : [])].map(label);
+    const rows = [...inline, ...found].map(label);
+    if (rows.length === 0 || always) return [...rows, ...fallback.map(label)];
+    const next = rows.findIndex((h) => h.item.section !== rows[0].item.section);
+    const at = next < 0 ? rows.length : next;
+    return [...rows.slice(0, at), ...fallback.slice(0, lead).map(label), ...rows.slice(at)];
   }
   const welcome = found.filter((h) => h.item.palette === WELCOME);
   const rest = found.filter((h) => h.item.palette !== WELCOME);
@@ -672,8 +678,8 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
     const fresh = extra.key === query && !!query.trim();
     const dialogTo = dialogUp ? sources.find((s) => s.dialog) : undefined;
     const now = query ? [] : [...(dialogUp && dialogTo ? [dialogHit(dialogUp, dialogTo)] : []), ...suggested];
-    return groupBySection(rootHits(query.trim(), found, fresh ? extra.inline : [], fresh ? withLate(extra.fallback, extra.late) : [], now, prefs.fallbacksAlways, titleOf));
-  }, [found, extra, suggested, dialogUp, query, menuHits, view.kind, byKey, prefs.fallbacksAlways, hold, scope]);
+    return groupBySection(rootHits(query.trim(), found, fresh ? extra.inline : [], fresh ? withLate(extra.fallback, extra.late) : [], now, prefs.fallbacksAlways, titleOf, prefs.fallbacksLead));
+  }, [found, extra, suggested, dialogUp, query, menuHits, view.kind, byKey, prefs.fallbacksAlways, prefs.fallbacksLead, hold, scope]);
 
   const cur = useCursor(hits.length);
   // Under a hold the cursor is Cmd+Tab's: row 2 (plus the presses the

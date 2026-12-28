@@ -2469,5 +2469,6 @@ Cagdas: "when chrome is focused its items are ranked much much higher, so i can 
 - **A selected text gets its own instance** (`OverText`), since the answer must go back to the app that asked. What to offer is the manifest's `text` on a palette, not a list of names; the rest are the root's fallback rows.
 - **A paste from the Android app is the phone's** (`split_for_device`): pasting into the computer's front window from a phone is never what was meant there. A browser page keeps the old behaviour, having nowhere to put it.
 - **A tile or icon runs its link with nothing asked** (`POST /__pal/run`): the person put it there, and the sign-in is the page's. Links from other apps still never act.
+- **The web and the assistant sit under the first section**, not after every hit (`fallbacksLead`), and `fallbacks_always` stays off: that would also ask the late rows, which send what is typed to a web suggestion service.
 - **Tiles are six declared services**, switched on as used: Android takes no tile that is not in the manifest.
 - **No push**: nothing in pal waits on a person who is away; the extensions' services have their own.

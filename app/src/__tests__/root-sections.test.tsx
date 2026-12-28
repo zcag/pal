@@ -42,6 +42,8 @@ describe("rootHits", () => {
     // An inline answer is a result: no fallbacks under it.
     expect(names(rootHits("x", [], inline, fallback, [], false, titleOf))).toEqual(["Calculator:4"]);
     expect(names(rootHits("x", found, [], fallback, [], true, titleOf))).toEqual(["Applications:Slack", "Emoji:smile", "Use “x” with:Search the web", "Use “x” with:Ask Calculator"]);
+    // The phone's one box: the first of them under the first section.
+    expect(names(rootHits("x", found, [], fallback, [], false, titleOf, 1))).toEqual(["Applications:Slack", "Use “x” with:Search the web", "Emoji:smile"]);
   });
   it("empty: welcome, what needs attention, the suggestions, Frequent, Recent Files, then the rest as the core ordered it", () => {
     const empty = [

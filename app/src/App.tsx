@@ -81,8 +81,8 @@ export default function App({ remote }: { remote?: AppRemote }) {
   const now = useCallback(async (order: string[]) => { const rows = await (text ? [] : suggest(order)); return inPhoneApp() ? homeNow(rows, latest.current.sources) : rows; }, [suggest, text]);
   const entered = useCallback((palette: string) => { countOpened(palette); opened(palette); }, []);
   const own = usePrefs();
-  // One box for the phone and pal: the web and the rest of "Use it with" are always under what was found.
-  const prefs = useMemo(() => (inPhoneApp() ? { ...own, fallbacksAlways: true } : own), [own]);
+  // One box for the phone and pal: the first of the fallback rows (the web, whatever Settings puts next) are always near the top.
+  const prefs = useMemo(() => (inPhoneApp() ? { ...own, fallbacksLead: 2 } : own), [own]);
   // The glance strip's cards (glance.rs): read on every show and every few seconds, the bar items' last renders, so the strip says what the bar says.
   const [glance, setGlance] = useState<Glance>([]);
   latest.current.glance = glance;

@@ -22,6 +22,9 @@ tab cannot:
   screen behind it is where back or a tap beside it lands;
 - **a text you selected or shared** ("pal" in the menu over a selection, or
   in the share sheet): what can be done with it, below;
+- search over everything at once: the phone's apps, pal, and under the
+  first results the web and the assistant in atc (the first two of
+  `general.fallbacks`, [docs/config.md](config.md#general));
 - your own Quick Settings tiles and home screen icons, below;
 - `pal://open`, `pal://bar` and `pal://settings` links (docs/links.md).
   A link from another app never acts on the machine (`pal://run`,

@@ -767,6 +767,7 @@
         "fallbacks": {
           "default": [
             "web",
+            "atc/sessions",
             "url",
             "quicklinks",
             "calc",
@@ -1347,6 +1348,7 @@
         "extension_dirs": [],
         "fallbacks": [
           "web",
+          "atc/sessions",
           "url",
           "quicklinks",
           "calc",
