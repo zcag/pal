@@ -117,3 +117,28 @@ install-linux:
 .PHONY: shots
 shots:
 	EXT="$(EXT)" DESIGN="$(DESIGN)" app/scripts/make-shots.sh
+
+# The Android app (docs/android.md): `android` tests, builds and signs android/dist/pal.apk with the
+# version.json that names it; `android-publish` puts both where the pal on this machine serves
+# /app/ from. APP_CA=<pem> goes with them when a private authority signs pal's address.
+ifeq ($(shell uname),Darwin)
+ANDROID_JAVA ?= /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+ANDROID_HOME ?= $(HOME)/Library/Android/sdk
+APP_DIR ?= $(HOME)/Library/Application Support/io.cagdas.pal/app
+else
+ANDROID_JAVA ?= $(HOME)/.local/opt/jdk17
+ANDROID_HOME ?= $(HOME)/Android/sdk
+APP_DIR ?= $(HOME)/.local/share/io.cagdas.pal/app
+endif
+.PHONY: android android-publish
+android:
+	cd android && rm -rf app/build/outputs/apk/release && JAVA_HOME="$(ANDROID_JAVA)" ANDROID_HOME="$(ANDROID_HOME)" ./gradlew -q testReleaseUnitTest assembleRelease
+	@test -f android/app/build/outputs/apk/release/app-release.apk || { echo "unsigned: no key in ~/.config/pal-android (or -Ppal.secrets=DIR)"; exit 1; }
+	mkdir -p android/dist && cp android/app/build/outputs/apk/release/app-release.apk android/dist/pal.apk
+	android/version-json.sh > android/dist/version.json
+
+android-publish:
+	install -d "$(APP_DIR)"
+	install -m644 android/dist/pal.apk "$(APP_DIR)/pal.apk"
+	install -m644 android/dist/version.json "$(APP_DIR)/version.json"
+	$(if $(APP_CA),install -m644 "$(APP_CA)" "$(APP_DIR)/ca.crt")

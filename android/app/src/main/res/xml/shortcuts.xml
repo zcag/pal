@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/search">
+        <intent
+            android:action="io.github.zcag.pal.SEARCH"
+            android:targetClass="io.github.zcag.pal.MainActivity"
+            android:targetPackage="io.github.zcag.pal" />
+    </shortcut>
+</shortcuts>
