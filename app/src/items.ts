@@ -54,6 +54,8 @@ export type SourceInfo = Source & {
   actions?: Action[];
   /** A scope dropdown inside the palette; first is the default. */
   filters?: FilterOption[];
+  /** The first listing waits for a show or a visit (`Palette.lazy`): what a palette over the network sets, so its rows are not about the machine. */
+  lazy?: true | "visit";
   /** Seconds the core keeps a listing before listing again on load. */
   ttl?: number;
   /** The palette's tier at the root as the manifest and the code resolved it (the config's override stays in the core). */

@@ -4,8 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { Launcher, pickLevel, type LauncherHandle, type LauncherProps, type PanelMode, type PickRow } from "./Launcher";
 import { installMissing, missingInfo, opened } from "./store";
-import { FREQUENT, PALETTES, WELCOME, iconOf } from "./items";
-import { openPhoneApp, phoneApps, tell } from "./phone";
+import { PALETTES, WELCOME, iconOf } from "./items";
+import { countOpened, countPicked, homeNow, inPhoneApp, openPhoneApp, phoneApps, phoneHome, tell } from "./phone";
 import { mark, surface, useCore, usePrefs, useLiveViews } from "./core";
 import { Confirm, Presence, type ToastSpec } from "./ui";
 import { SHOWN_EVENT } from "./ui/virtual";
@@ -44,9 +44,9 @@ export type AppRemote = {
   narrow: boolean;
 };
 
-/** The palettes opened most, for the Android app's long-press menu. */
-function shortcuts(frequent: Hit[]) {
-  tell("shortcuts", JSON.stringify(frequent.filter((h) => h.item.palette === PALETTES).slice(0, 3).map((h) => ({ title: h.item.name, link: `pal://open/${h.item.id}` }))));
+/** The palettes that lead the phone's home, for the Android app's long-press menu. */
+function shortcuts(home: Hit[]) {
+  tell("shortcuts", JSON.stringify(home.filter((h) => h.item.palette === PALETTES && h.item.group).slice(0, 3).map((h) => ({ title: h.item.name, link: `pal://open/${h.item.id}` }))));
 }
 
 export default function App({ remote }: { remote?: AppRemote }) {
@@ -62,17 +62,22 @@ export default function App({ remote }: { remote?: AppRemote }) {
   const { sources, version, bump, showing, search: coreSearch, inline, fallback, lateFallback, suggest, history, dialog, forget, detail, view, pick: corePick, refresh } = useCore(picked);
   const told = remote?.onPick;
   const touch = !!remote?.touch;
-  // On a touch screen: no first-run tips (they teach the machine's hotkeys), and inside the Android app the phone's own apps lead what is typed.
+  // On a touch screen: no first-run tips (they teach the machine's hotkeys). Inside the Android app the phone's own apps lead what is typed, and the home is the phone's (phone.ts).
+  const latest = useRef({ sources, glance: [] as Glance });
+  latest.current.sources = sources;
   const search = useCallback<NonNullable<LauncherProps["search"]>>(async (q, scope, ctx, onPartial) => {
     const hits = await coreSearch(q, scope, ctx, onPartial);
     if (!touch || scope) return hits;
-    if (!q.trim()) shortcuts(hits.filter((h) => h.item.group === FREQUENT));
+    if (inPhoneApp() && !q.trim()) { const own = phoneHome(hits, latest.current.sources, latest.current.glance.map((g) => g.key)); shortcuts(own); return own; }
     return [...phoneApps(q), ...hits.filter((h) => h.item.palette !== WELCOME)];
   }, [coreSearch, touch]);
-  const pick = useCallback<LauncherProps["onPick"]>((item, query, action, ctx) => { if (openPhoneApp(item, action)) return hide(); told?.(item, action); return corePick(item, query, action, ctx); }, [corePick, told, hide]);
+  const pick = useCallback<LauncherProps["onPick"]>((item, query, action, ctx) => { if (openPhoneApp(item, action)) return hide(); told?.(item, action); if (!showing.current) countPicked(item, latest.current.sources); return corePick(item, query, action, ctx); }, [corePick, told, hide, showing]);
+  const now = useCallback(async (order: string[]) => { const rows = await suggest(order); return inPhoneApp() ? homeNow(rows, latest.current.sources) : rows; }, [suggest]);
+  const entered = useCallback((palette: string) => { countOpened(palette); opened(palette); }, []);
   const prefs = usePrefs();
   // The glance strip's cards (glance.rs): read on every show and every few seconds, the bar items' last renders, so the strip says what the bar says.
   const [glance, setGlance] = useState<Glance>([]);
+  latest.current.glance = glance;
   const visible = usePageVisible();
   useEffect(() => {
     const read = () => { invoke<Glance>("glance_items").then((g) => setGlance((was) => (JSON.stringify(was) === JSON.stringify(g) ? was : g))).catch(() => {}); };
@@ -83,6 +88,9 @@ export default function App({ remote }: { remote?: AppRemote }) {
     return () => { clearInterval(t); window.removeEventListener(SHOWN_EVENT, read); };
   }, [visible]);
 
+  // The phone's first home suggests the palettes on the cards, which land after it is listed.
+  const carded = inPhoneApp() && glance.length > 0;
+  useEffect(() => { if (carded) bump(); }, [carded, bump]);
 
   // A remote home has no hotkey to show it: the index first listing, and the tab coming back into view, are its shows (the Now rows and the glance asked again).
   const listed = sources.length > 0;
@@ -189,7 +197,7 @@ export default function App({ remote }: { remote?: AppRemote }) {
 
   return (
     <>
-      <Launcher ref={launcher} sources={sources} search={search} inline={inline} fallback={fallback} lateFallback={lateFallback} suggest={suggest} history={history} dialog={dialog} prefs={prefs} detail={detail} view={view} version={version} mark={mark} onHide={escaped} onPick={pick} onSettings={() => invoke("settings_open")} onRefresh={refresh} onWelcome={welcome} onLink={link} onForget={forget} onPickReply={pickReply} onViewOpen={viewOpen} surface={surface} onCompact={() => invoke("settings_set", { key: "general.compact", value: !prefs.compact }).catch(() => {})} onPanelMode={(palette, mode) => invoke<PanelMode>("panel_mode", { palette, mode })} onPanelFit={panelFit} onHoldDrawn={() => invoke("panel_reveal").catch(() => {})} glance={glance} onGlance={remote?.onGlance ?? glanceOpen} missing={missingInfo} onInstallMissing={installMissing} onOpened={opened} asking={!!ask} touch={remote?.touch} narrow={remote?.narrow} onLayers={remote?.onLayers} />
+      <Launcher ref={launcher} sources={sources} search={search} inline={inline} fallback={fallback} lateFallback={lateFallback} suggest={now} history={history} dialog={inPhoneApp() ? undefined : dialog} prefs={prefs} detail={detail} view={view} version={version} mark={mark} onHide={escaped} onPick={pick} onSettings={() => invoke("settings_open")} onRefresh={refresh} onWelcome={welcome} onLink={link} onForget={forget} onPickReply={pickReply} onViewOpen={viewOpen} surface={surface} onCompact={() => invoke("settings_set", { key: "general.compact", value: !prefs.compact }).catch(() => {})} onPanelMode={(palette, mode) => invoke<PanelMode>("panel_mode", { palette, mode })} onPanelFit={panelFit} onHoldDrawn={() => invoke("panel_reveal").catch(() => {})} glance={glance} onGlance={remote?.onGlance ?? glanceOpen} missing={missingInfo} onInstallMissing={installMissing} onOpened={entered} asking={!!ask} touch={remote?.touch} narrow={remote?.narrow} onLayers={remote?.onLayers} />
       {panel && createPortal(<Presence show={!!ask}>{ask && <Confirm title={ask.title} message={ask.message} action={ask.ok} onConfirm={() => answer(true)} onCancel={() => answer(false)} />}</Presence>, panel)}
     </>
   );

@@ -511,7 +511,9 @@ is left to the load-time check.
   an extension reloaded later lists at once. The only moment such a
   palette has no rows is a first run before the panel was ever shown. For
   a listing that reaches the network (Slack, GitHub, Home Assistant,
-  tela, Hue) or reads something private (Messages for OTP). The core logs
+  tela, Hue) or reads something private (Messages for OTP). It also keeps
+  the palette's `suggest` rows on the Android app's home, which leaves out
+  the ones about the computer itself. The core logs
   `index <ext>/<palette> lazy, waits for a show` at load and lists it on
   the show with `why` = `show`.
 - `lazy: "visit"`: the first listing waits for the user's first visit to

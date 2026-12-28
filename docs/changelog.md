@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **pal for Android**: an app around pal's own page, with your phone's apps in root search, a home screen widget with pal's glance cards, a search tile, and "Search in pal" for selected text. Settings › General › Remote shows a code that sets it up, and it updates from your own machine ([pal on Android](android.md)).
+- **The Android app's home is your phone's**: Frequent counts what you open on the phone, its own apps included, and the computer's apps, clipboard and switches stay out until you search for them.
 - **A page left open keeps up**: pal in a browser reloads itself after pal was updated on the machine, while you are not looking at it, and reconnects at once when you come back to it.
 - **pal on a tablet or an unfolded phone** fills the screen, with a bar sized for a finger.
 - **Back on a phone clears what you typed** before it leaves pal.

@@ -10,12 +10,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { FALLBACK, NOW, mergeDetail, sourceKey, staysOpen, toItem, toLiveHits, toView, type Ctx, type Effect, type Source, type SourceInfo, type WireHit, type WireItem } from "./items";
+import { inPhoneApp } from "./phone";
 import type { Hit } from "./ui";
 import { schemeBase } from "./ui/icons";
 import { MOUNT_EVENT } from "./ui/View";
 import type { Detail, Item, ViewSpec } from "./ui/types";
 
 import { LIMIT, type DialogInfo, type LauncherHandle, type Prefs, type SurfaceBridge, type ViewOpen, type ViewUpdate } from "./Launcher";
+
+/** The Android app's home picks its rows out of every palette (`homeHits` in phone.ts), past what a list shows. */
+const HOME_LIMIT = 1000;
 
 export const mark = (name: string, t: number) => invoke("mark", { name, t });
 
@@ -140,7 +144,7 @@ export function useCore(hide: () => void) {
       }
     }
     if (source && scope.filters?.length && ctx?.filter) await invoke("filter", { source, filter: ctx.filter });
-    const wire = await invoke<WireHit[]>("query", { q, limit: LIMIT, sources: source && [source] });
+    const wire = await invoke<WireHit[]>("query", { q, limit: !source && !q.trim() && inPhoneApp() ? HOME_LIMIT : LIMIT, sources: source && [source] });
     return wire.map(toHit);
   }, []);
   const toHit = (h: WireHit): Hit => {

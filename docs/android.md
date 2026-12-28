@@ -7,6 +7,13 @@ build has changed, while it is out of sight. The app adds what a browser
 tab cannot:
 
 - the phone's own apps in root search, by name, under "On this phone";
+- a home that is the phone's: before you type, **Frequent** is what you open
+  on this phone, its own apps included, counted on the phone and sent
+  nowhere (a few palettes are suggested until there is enough to count).
+  What the computer would show there stays out: its frequent apps and
+  files, its clipboard, and the Now rows about the computer itself. A Now
+  row from a service stays (an event to join), and a search still finds
+  everything;
 - a home screen widget: a search field, and pal's glance cards under it;
 - a search tile for quick settings, shortcuts to the palettes you use most
   under a long press of the icon, and "Search in pal" for selected or
@@ -15,8 +22,8 @@ tab cannot:
   Links that act on the machine (`pal://run`, `pal://paste`) do not run
   from a phone.
 
-It keeps nothing but the address, the certificate it trusts and the page's
-cookie, and talks to no other server.
+It keeps nothing but the address, the certificate it trusts, the page's
+cookie and those counts, and talks to no other server.
 
 ## Set it up
 

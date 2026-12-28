@@ -5,6 +5,7 @@
  * Here is all the page asks of it, and what it tells the page.
  */
 import { Fzf } from "fzf";
+import { ATTENTION, FREQUENT, PALETTES, sourceKey, type SourceInfo } from "./items";
 import type { Hit } from "./ui";
 import type { Item } from "./ui/types";
 
@@ -114,31 +115,75 @@ export function namedBy(name: string, q: string): boolean {
   return !!t && (n.startsWith(t) || words.some((_, i) => words.slice(i).join(" ").startsWith(t)) || (t.length > 1 && words.map((w) => w[0]).join("").startsWith(t)));
 }
 
-const opened = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(OPENED) ?? "{}"); } catch { return {}; } };
+/** How often each app and palette was opened on this phone, by its id or `ext/palette` key; kept on the phone. */
+type Times = Record<string, number>;
+const opened = (): Times => { try { return JSON.parse(localStorage.getItem(OPENED) ?? "{}"); } catch { return {}; } };
+/** One more opening of `id`, every earlier one worth a little less, so what is not opened any more makes room. */
+export const counted = (times: Times, id: string): Times => ({ ...Object.fromEntries(Object.entries(times).map(([k, n]) => [k, n * 0.97] as const).filter(([, n]) => n > 0.05)), [id]: (times[id] ?? 0) * 0.97 + 1 });
+export function countOpened(id: string) {
+  if (!inPhoneApp()) return;
+  try { localStorage.setItem(OPENED, JSON.stringify(counted(opened(), id))); } catch { /* counted next time */ }
+}
+/** A row picked at the root counts for its palette, the machine's own rows aside (`SourceInfo.lazy`): starting an app over there is no habit of the phone's. */
+export function countPicked(item: Item, sources: SourceInfo[]) { if (sources.some((s) => s.lazy && sourceKey(s) === item.palette)) countOpened(item.palette!); }
+
+const appItem = (a: App, group: string): Item => ({ id: a.id, name: a.name, palette: PHONE_APPS, group, icon: { kind: "image", src: `/__phone/icon/${encodeURIComponent(a.id)}`, mask: "rounded" }, actions: [{ id: "open", title: "Open" }, { id: "info", title: "App info" }] });
 
 /** The apps a query names, those opened from here most first. */
-export function appHits(apps: App[], q: string, times: Record<string, number> = {}): Hit[] {
+export function appHits(apps: App[], q: string, times: Times = {}): Hit[] {
   const found = apps.filter((a) => namedBy(a.name, q));
   const rank = new Map(new Fzf(found, { selector: (a) => fold(a.name) }).find(fold(q).trim()).map((r, i) => [r.item.id, i]));
   return found
     .sort((a, b) => (times[b.id] ?? 0) - (times[a.id] ?? 0) || (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99) || a.name.localeCompare(b.name))
     .slice(0, MAX_APPS)
-    .map((a) => ({ item: { id: a.id, name: a.name, palette: PHONE_APPS, group: "On this phone", icon: { kind: "image", src: `/__phone/icon/${encodeURIComponent(a.id)}`, mask: "rounded" }, actions: [{ id: "open", title: "Open" }, { id: "info", title: "App info" }] } satisfies Item }));
+    .map((a) => ({ item: appItem(a, "On this phone") }));
 }
 
 let installed: App[] | null = null;
 onApp("apps", () => { installed = null; });
-export const phoneApps = (q: string): Hit[] => (inPhoneApp() && q.trim() ? appHits((installed ??= ask<App[]>("apps", [])), q, opened()) : []);
+const apps = () => (installed ??= ask<App[]>("apps", []));
+export const phoneApps = (q: string): Hit[] => (inPhoneApp() && q.trim() ? appHits(apps(), q, opened()) : []);
 
 /** Runs a phone app's row; false when the row is not one. */
 export function openPhoneApp(item: Item, action?: string): boolean {
   if (item.palette !== PHONE_APPS) return false;
   if (action === "info") return tell("appInfo", item.id);
-  const times = opened();
-  times[item.id] = (times[item.id] ?? 0) + 1;
-  try { localStorage.setItem(OPENED, JSON.stringify(times)); } catch { /* counted next time */ }
+  countOpened(item.id);
   return tell("launch", item.id);
 }
+
+// ---- the home screen: what the box shows before anything is typed -------------
+
+const MAX_LEAD = 5;
+
+/** The "Now" rows worth a phone's home: those of a palette that reads a service (`SourceInfo.lazy`: an event to join, a session waiting), not the machine's own (its clipboard, its players, its switches). */
+export function homeNow(rows: Hit[], sources: SourceInfo[]): Hit[] {
+  const services = new Set(sources.filter((s) => s.lazy).map(sourceKey));
+  return rows.filter((h) => services.has(h.item.palette!));
+}
+
+/**
+ * The empty root on the phone: what needs attention, what this phone opens
+ * most (its own apps too), then the palettes. The core's Frequent and its
+ * other rows count what is done at the machine, so they wait for a query.
+ * Until enough was opened, palettes with something to say on a phone fill
+ * in, one per extension: a service's with "Now" rows, and those on a
+ * glance card.
+ */
+export function homeHits(hits: Hit[], sources: SourceInfo[], glance: string[], times: Times, apps: () => App[]): Hit[] {
+  const palettes = hits.filter((h) => h.item.palette === PALETTES), byKey = new Map(palettes.map((h) => [h.item.id, h]));
+  const ids = Object.keys(times).sort((a, b) => times[b] - times[a]);
+  const own = new Map((ids.every((id) => byKey.has(id)) ? [] : apps()).map((a) => [a.id, a]));
+  const row = (h: Hit, group: string): Hit => ({ ...h, item: { ...h.item, group } });
+  const frequent = ids.flatMap((id) => { const p = byKey.get(id), a = own.get(id); return p ? [row(p, FREQUENT)] : a ? [{ item: appItem(a, FREQUENT) }] : []; });
+  const seen = new Set(frequent.map((h) => h.item.id.split("/")[0])), carded = new Set(glance.map((k) => k.split("/")[0]));
+  const suggested = [...sources.filter((s) => s.lazy && s.suggest), ...sources.filter((s) => carded.has(s.extension))]
+    .flatMap((s) => { const p = byKey.get(sourceKey(s)); if (!p || seen.has(s.extension)) return []; seen.add(s.extension); return [row(p, "Suggested")]; });
+  const lead = [...frequent, ...suggested].slice(0, MAX_LEAD);
+  const led = new Set(lead.map((h) => h.item.id));
+  return [...hits.filter((h) => h.item.group === ATTENTION), ...lead, ...palettes.filter((h) => !led.has(h.item.id))];
+}
+export const phoneHome = (hits: Hit[], sources: SourceInfo[], glance: string[]) => homeHits(hits, sources, glance, opened(), apps);
 
 // ---- links --------------------------------------------------------------------
 

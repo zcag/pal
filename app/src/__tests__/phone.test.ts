@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { appHits, namedBy, phoneLink } from "../phone";
+import type { SourceInfo } from "../items";
+import { appHits, counted, homeHits, homeNow, namedBy, phoneLink } from "../phone";
+import type { Hit } from "../ui";
 import { phoneLink as pairLink } from "../ui/SettingsRemote";
 
 test("a phone's apps are found by the start of a word or their initials, the opened ones first", () => {
@@ -7,6 +9,21 @@ test("a phone's apps are found by the start of a word or their initials, the ope
   expect(namedBy("Calendar", "end")).toBe(false);
   const apps = [{ id: "a", name: "Maps" }, { id: "b", name: "Mail" }, { id: "c", name: "Clock" }];
   expect(appHits(apps, "ma", { b: 2 }).map((h) => h.item.id)).toEqual(["b", "a"]);
+});
+
+test("the phone's home is what the phone opens, and nothing of the machine's own", () => {
+  const src = (extension: string, more = {}) => ({ extension, palette: extension, title: extension, live: false, input: false, ...more }) as SourceInfo;
+  const hit = (palette: string, id: string, group?: string): Hit => ({ item: { id, name: id, palette, group } });
+  const sources = [src("apps"), src("clip", { suggest: true }), src("agenda", { suggest: true, lazy: true }), src("sky"), src("mail", { lazy: true })];
+  const root = [hit("apps/apps", "browser", "Frequent"), hit("pal/commands", "failed:x", "Needs attention"), ...sources.map((s) => hit("pal/palettes", `${s.extension}/${s.palette}`)), hit("apps/apps", "editor")];
+  const home = (times = {}) => homeHits(root, sources, ["sky/now"], times, () => [{ id: "maps", name: "Maps" }]).map((h) => `${h.item.group ?? "-"}:${h.item.id}`);
+  expect(home()).toEqual(["Needs attention:failed:x", "Suggested:agenda/agenda", "Suggested:sky/sky", "-:apps/apps", "-:clip/clip", "-:mail/mail"]);
+  expect(home({ "mail/mail": 1, maps: 3, gone: 9 }).slice(1, 6)).toEqual(["Frequent:maps", "Frequent:mail/mail", "Suggested:agenda/agenda", "Suggested:sky/sky", "-:apps/apps"]);
+  expect(homeNow([hit("clip/clip", "copied"), hit("agenda/agenda", "standup")], sources).map((h) => h.item.id)).toEqual(["standup"]);
+  // A new habit passes an old one that has stopped.
+  const habit = (times: Record<string, number>, id: string, n: number) => Array.from({ length: n }).reduce<Record<string, number>>((t) => counted(t, id), times);
+  const now = habit(habit({}, "old", 30), "new", 20);
+  expect(now.new).toBeGreaterThan(now.old);
 });
 
 test("a pal:// link opens the page's own places, and one that acts is the machine's", () => {
