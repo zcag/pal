@@ -10,9 +10,11 @@ export type Entries = { push(): void; go(delta: number): void };
  * own walk back).
  */
 export function historyLayers(entries: Entries) {
-  let depth = 0, walking = 0;
+  let depth = 0, walking = 0, wanted = 0;
   return {
     sync(layers: number) {
+      wanted = layers;
+      if (walking) return; // `go` is still on its way and would take back an entry pushed now
       if (layers > depth) { for (; depth < layers; depth++) entries.push(); return; }
       if (layers === depth) return;
       walking++;
@@ -20,7 +22,7 @@ export function historyLayers(entries: Entries) {
       depth = layers;
     },
     popped(): boolean {
-      if (walking) { walking--; return false; }
+      if (walking) { walking--; this.sync(wanted); return false; }
       if (!depth) return false;
       depth--;
       return true;

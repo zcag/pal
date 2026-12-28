@@ -27,6 +27,18 @@ describe("historyLayers", () => {
     // Back past the page's first entry leaves it: nothing to drop.
     expect(layers.popped()).toBe(false);
   });
+
+  it("a layer opened while the walk back is under way gets its entry once that has landed", () => {
+    const { h, layers } = browser();
+    layers.sync(1);
+    layers.sync(0);
+    layers.sync(1);
+    expect(h.above).toBe(0);
+    expect(layers.popped()).toBe(false);
+    expect(h.above).toBe(1);
+    h.above--;
+    expect(layers.popped()).toBe(true);
+  });
 });
 
 describe("indexOfId", () => {

@@ -374,6 +374,13 @@ export default function Settings() {
   }, [read]);
   // macOS: settings.rs put the OS's vibrancy behind the window; the page goes glass over it.
   useEffect(() => { if (isMac) document.documentElement.dataset.vibrancy = ""; }, []);
+  // A browser's connection can drop before the first read answered: asked again until it does.
+  const unread = !view && error;
+  useEffect(() => {
+    if (!unread) return;
+    const t = setInterval(() => void invoke<View>("settings_get").then((v) => { setView(v); setError(null); }, () => {}), 2000);
+    return () => clearInterval(t);
+  }, [unread]);
   useEffect(() => {
     read();
     const a = listen("pal://config", refresh);
@@ -539,7 +546,7 @@ export default function Settings() {
   // The landing waits for the view: `go` (below) selects the extension the anchor names out of it. Before the early returns, as every hook must be.
   useEffect(() => { if (landing && view) { setLanding(null); go(page, landing); } }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error && !view) return <div className="pal-settings" style={{ padding: 16 }}>{error}</div>;
+  if (error && !view) return <div className="pal-settings" style={{ display: "grid", placeItems: "center", padding: 32, textAlign: "center", color: "var(--pal-fg-muted)" }}>{error}</div>;
   if (!view) return null;
   const { config } = view;
 
