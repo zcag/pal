@@ -767,7 +767,9 @@ export default {
   zoomed to the screen, its clickable rows at least 40 px tall, which is
   enough for most. Write one when the view is a list someone works through
   with a thumb: rows of 44 px or more, `flex` and a text's `lines` rather
-  than px widths, no key hints, no cursor. `actions` are the ones only this
+  than px widths, no key hints, no cursor. In a row the texts with `lines`
+  give way to the width; one without (a time, a count) keeps its one line.
+  `actions` are the ones only this
   tree's nodes run; they are never listed and need no shortcut. `bar` names
   up to three actions drawn as buttons along the bottom in place of the
   footer; without it the title row has a "…" that opens the actions. Three

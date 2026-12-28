@@ -116,7 +116,9 @@ html[data-remote="offline"] .pal-remote__link { opacity: 1; transform: none; ani
 /* A row of chips wider than its room, under a finger (`scroll`). */
 .pal-view__stack[data-scroll] { flex: none; margin: 0 calc(var(--pal-space-3) * -1); padding: 3px var(--pal-space-3); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
 .pal-view__stack[data-scroll]::-webkit-scrollbar { display: none; }
-.pal-view__stack[data-scroll] > * { flex-shrink: 0; }
+.pal-view__stack[data-scroll] > *, .pal-view__stack[data-scroll] > div:not([class]) > * { flex-shrink: 0; }
+/* In a row of a touch tree the texts with `lines` give way; one without (a time, a count) keeps its line. Direct, or under a keyed one's presence wrapper (a div with no class), as above. */
+.pal-view[data-touch="own"] .pal-view__stack[data-direction="row"] > .pal-view__text:not([data-lines]), .pal-view[data-touch="own"] .pal-view__stack[data-direction="row"] > div:not([class]) > .pal-view__text:not([data-lines]) { flex: none; white-space: nowrap; }
 /* A row over what its swipe runs (`SwipeBed`): one side shows as the row moves off it, in full colour once letting go would run it. */
 .pal-view__swipe { position: relative; overflow: clip; border-radius: var(--pal-radius-tile); }
 .pal-view__swipe > .pal-view__stack { position: relative; touch-action: pan-y; }
