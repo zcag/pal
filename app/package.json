@@ -15,6 +15,7 @@
     "@tauri-apps/api": "^2",
     "fzf": "^0.5.2",
     "marked": "^18.0.13",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

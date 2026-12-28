@@ -545,6 +545,8 @@ html[data-vibrancy] .pal-settings { background: var(--pal-bg-glass); }
 }
 
 .pal-settings-file { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pal-space-2); min-width: 0; max-width: 100%; }
+.pal-qr { width: 200px; max-width: 100%; border-radius: var(--pal-radius-control); background: #FFF; fill: #14141A; }
+.pal-app-notes { margin: var(--pal-space-1) 0 0; padding-left: 1.2em; }
 .pal-settings-file__path { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--pal-font-mono); font-size: var(--pal-text-sm); color: var(--pal-fg-muted); }
 
 /* Two-pane pages: a list on the left, the selected thing on the right */

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import qrcode from "qrcode-generator";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { about, onApp, tell, type AppAbout } from "../phone";
 import { SettingsGroup, SettingsRow, SettingsSwitch } from "./SettingsField";
 
 /** `remote::Status`: whether pal serves its UI to other devices, and where. */
-export type RemoteStatus = { enabled: boolean; serving: boolean; port: number; url: string; address: string; trusted_proxies: string[]; token: string; connected: number; embed_origins: string[]; embeds: { origin: string; token: string; hide: string[] }[]; pending: string[]; denied: string[] };
+export type RemoteStatus = { enabled: boolean; serving: boolean; port: number; url: string; address: string; trusted_proxies: string[]; token: string; connected: number; /** The Android app served at `/app`: its version when there is one, and its private authority's fingerprint (phone.rs). */ app: { version: string | null; ca: string | null }; embed_origins: string[]; embeds: { origin: string; token: string; hide: string[] }[]; pending: string[]; denied: string[] };
 
 export type RemoteProps = {
   status: RemoteStatus;
@@ -30,10 +32,49 @@ export const embedSnippet = (url: string, token: string) => `<script type="modul
 export const remoteText = {
   enabled: { anchor: "general:remote", hint: "Remote", label: "Use pal from other devices", description: "Serves pal's panel, bar and Settings to a browser on your phone or another computer, running against this machine. Your own tailnet devices get in as they are; anything else needs the token below.", keywords: "remote web browser phone mobile tablet serve server network tailscale" },
   address: { anchor: "general:remote-address", hint: "Remote", label: "Address", description: "Open it on the other device. Adding it to the home screen makes it an app there.", keywords: "url link port" },
+  phone: { anchor: "general:remote-phone", hint: "Remote", label: "On your phone", description: "Point the phone's camera at the code: it opens the page to get pal's Android app and to connect it. The app scans it too. The code signs the phone in, so show it to nobody else.", keywords: "android app apk qr code scan pair connect install download" },
   proxy: { anchor: "general:remote-proxy", hint: "Remote", label: "Behind a proxy", description: "When a name like https://pal.lan serves pal through a reverse proxy: that address, and the proxy's address or range, so your tailnet devices are still known through it.", keywords: "caddy nginx reverse proxy domain name https x-forwarded-for container" },
   token: { anchor: "general:remote-token", hint: "Remote", label: "Token", description: "For a device outside your tailnet: open the address with ?token= and this, once; the browser remembers it. Replace signs every such device out.", keywords: "password secret key sign in" },
   embed: { anchor: "general:remote-embed", hint: "Remote", label: "Inside other sites", description: "Web apps that may show pal's panel and bar inside their pages, by address (https://app.example). A site that puts pal's tag in its page asks here first. Each gets its own token, in the snippet it copies; taking a site off the list signs it out. A site's token can do what your extensions can.", keywords: "embed iframe web app site origin widget pal-web pal-panel pal-bar frame allow deny" },
 } as const;
+
+/** What the code says: the page at `/app` (phone.rs), with what signs the phone in after the `#`, where no server or log sees it. */
+export const phoneLink = (s: Pick<RemoteStatus, "url" | "token" | "app">) => `${s.url}/app#${new URLSearchParams({ ...(s.app.ca && s.url.startsWith("https:") ? { ca: s.app.ca } : {}), token: s.token })}`;
+
+/** A QR code, dark on light whatever the theme: what every camera reads. */
+function Qr({ text, label }: { text: string; label: string }) {
+  const { n, d } = useMemo(() => {
+    const q = qrcode(0, "L");
+    q.addData(text);
+    q.make();
+    const n = q.getModuleCount();
+    let d = "";
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+    return { n, d };
+  }, [text]);
+  return <svg className="pal-qr" role="img" aria-label={label} viewBox={`-3 -3 ${n + 6} ${n + 6}`} shapeRendering="crispEdges"><path d={d} /></svg>;
+}
+
+/** Inside the Android app: which one this is, its update, and the way to another machine. */
+function ThisApp() {
+  const [app, setApp] = useState<AppAbout | null>(about);
+  useEffect(() => onApp("update", (update) => setApp((a) => a && { ...a, update })), []);
+  if (!app) return null;
+  const u = app.update;
+  const says = { none: "Up to date.", checking: "Looking for an update.", loading: `Getting ${u.version ?? "the update"}.`, ready: `${u.version ?? "An update"} is ready${u.quiet ? "; it goes in by itself while pal is out of sight" : ""}.`, failed: `The last check failed: ${u.why ?? "no answer"}.` }[u.state];
+  return (
+    <SettingsRow anchor="general:remote-app" label="This app" description={<>{says}{u.state === "ready" && u.notes?.length ? <ul className="pal-app-notes">{u.notes.slice(0, 5).map((n) => <li key={n}>{n}</li>)}</ul> : null}</>}>
+      <span className="pal-settings-file">
+        <code className="pal-settings-file__path">pal for Android {app.name}</code>
+        <span className="pal-button-row">
+          {u.state === "ready" ? <button type="button" className="pal-button" onClick={() => tell("installUpdate")}>Update now</button> : <button type="button" className="pal-button" disabled={u.state === "checking" || u.state === "loading"} onClick={() => tell("checkUpdate")}>Check for updates</button>}
+          <button type="button" className="pal-button" onClick={() => tell("addWidget")}>Add widget</button>
+          <button type="button" className="pal-button" onClick={() => tell("changeServer")}>Change machine</button>
+        </span>
+      </span>
+    </SettingsRow>
+  );
+}
 
 /** The Remote group's data: `remote_status`, kept current across config reloads and token changes. */
 export function useRemote(onCopy: (text: string) => void): RemoteProps | undefined {
@@ -83,6 +124,7 @@ function SiteBar({ hide, items, onHide }: { hide: string[]; items: { key: string
 }
 
 export function SettingsRemote({ status, onEnabled, onPort, onProxy, onReplaceToken, onCopy, onEmbedOrigins, onEmbedAnswer, onEmbedHide, barItems }: RemoteProps) {
+  const [code, setCode] = useState(false);
   const [origins, setOrigins] = useState(status.embed_origins.join(", "));
   useEffect(() => setOrigins(status.embed_origins.join(", ")), [status.embed_origins]);
   const commitOrigins = () => {
@@ -107,6 +149,7 @@ export function SettingsRemote({ status, onEnabled, onPort, onProxy, onReplaceTo
   const state = !status.enabled ? null : status.serving ? (status.connected ? `Serving, ${status.connected} ${status.connected === 1 ? "page" : "pages"} open` : "Serving") : `Could not serve on port ${status.port}; the log says why`;
   return (
     <SettingsGroup title="Remote">
+      <ThisApp />
       <SettingsRow anchor={remoteText.enabled.anchor} label={remoteText.enabled.label} description={<>{remoteText.enabled.description}{state && <> <strong>{state}.</strong></>}</>} configKey="remote.enabled">
         <SettingsSwitch checked={status.enabled} onChange={onEnabled} label={remoteText.enabled.label} />
       </SettingsRow>
@@ -118,6 +161,15 @@ export function SettingsRemote({ status, onEnabled, onPort, onProxy, onReplaceTo
               <span className="pal-button-row">
                 <input id="pal-remote-port" className="pal-field__input" type="number" min={1024} max={65535} value={port} aria-label="Port" style={{ width: "6.5em" }} onChange={(e) => setPort(e.target.value)} onBlur={commitPort} onKeyDown={(e) => { if (e.key === "Enter") commitPort(); }} />
                 <button type="button" className="pal-button" onClick={() => onCopy(status.url)}>Copy</button>
+              </span>
+            </span>
+          </SettingsRow>
+          <SettingsRow anchor={remoteText.phone.anchor} label={remoteText.phone.label} description={remoteText.phone.description}>
+            <span className="pal-settings-file">
+              {code && <Qr text={phoneLink(status)} label="The code that connects a phone" />}
+              <span className="pal-button-row">
+                <button type="button" className="pal-button" aria-expanded={code} onClick={() => setCode(!code)}>{code ? "Hide code" : "Show code"}</button>
+                {status.app.version && <button type="button" className="pal-button" onClick={() => onCopy(`${status.url}/app`)}>Copy app link</button>}
               </span>
             </span>
           </SettingsRow>

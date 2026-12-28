@@ -127,6 +127,7 @@
   --pal-actions-w: auto;
   --pal-actions-cols: 2;
 }
+[data-design~="ink"] .pal-switch[aria-checked="true"] .pal-switch__knob { background: var(--pal-accent-fg); }
 [data-design~="ink"] .pal-actions { border-radius: 16px; }
 [data-design~="ink"] .pal-actions__title { font-family: var(--pal-font-query); font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--pal-fg); padding: var(--pal-space-1) var(--pal-space-2) var(--pal-space-2); }
 [data-design~="ink"] .pal-actions .pal-kbd kbd { background: transparent; box-shadow: none; min-width: 0; padding: 0 1px; color: var(--pal-fg-faint); }

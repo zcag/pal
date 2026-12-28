@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>pal for Android</title>
+<style>
+  :root { --bg: #f4f4f6; --fg: #1b1b20; --muted: #6a6b75; --line: #d9d9e0; --accent: #4f46d6; --on: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1b1b20; --fg: #f3f3f1; --muted: #a3a4ad; --line: #3a3a42; --accent: #9f97ff; --on: #14141a; } }
+  body { margin: 0; min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px; box-sizing: border-box; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, sans-serif; text-align: center; }
+  h1 { margin: 8px 0 0; font-size: 24px; }
+  p { margin: 0; max-width: 21rem; color: var(--muted); }
+  a { width: min(20rem, 100%); box-sizing: border-box; padding: 14px; border-radius: 14px; border: 1px solid var(--line); color: inherit; text-decoration: none; font-weight: 600; }
+  #get { margin-top: 12px; background: var(--accent); border-color: transparent; color: var(--on); }
+  #web { border-color: transparent; color: var(--muted); font-weight: 400; }
+</style>
+<h1>pal for Android</h1>
+<p id="says">Install it, then come back here and connect it.</p>
+<a id="get" href="/app/pal.apk" download>Download</a>
+<a id="connect" href="#">Connect the installed app</a>
+<a id="web" href="/">Use it in the browser</a>
+<script>
+  const given = new URLSearchParams(location.hash.slice(1)), link = new URLSearchParams({ url: location.origin });
+  for (const k of ["ca", "token"]) if (given.get(k)) link.set(k, given.get(k));
+  connect.href = `pal://pair?${link}`;
+  if (given.get("token")) web.href = `/?token=${encodeURIComponent(given.get("token"))}`;
+  fetch("/app/version.json").then((r) => (r.ok ? r.json() : Promise.reject())).then(
+    (v) => { get.textContent = `Download ${v.versionName}`; },
+    () => { get.remove(); says.textContent = "This pal has no Android app to hand out. If it is installed already, connect it here."; },
+  );
+</script>
+</html>

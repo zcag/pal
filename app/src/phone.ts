@@ -1,0 +1,159 @@
+/**
+ * The Android app around this page (android/, docs/android.md). The app is
+ * a shell: it puts `window.PalApp` in pal's own frames and everything that
+ * can live in the page does, so it changes with pal and not with an APK.
+ * Here is all the page asks of it, and what it tells the page.
+ */
+import { Fzf } from "fzf";
+import type { Hit } from "./ui";
+import type { Item } from "./ui/types";
+
+/** What the app's bridge answers (Bridge.kt); every argument travels as text. An older app lacks the newer calls. */
+type Native = {
+  /** `{ code, name, server, update }`. */
+  about(): string;
+  /** The page listens now: what waited for it follows. */
+  ready(): void;
+  look(json: string): void;
+  haptic(kind: string): void;
+  copy(text: string): void;
+  open(url: string): void;
+  /** Every app with a launcher icon, `[{ id, name }]`. */
+  apps(): string;
+  launch(id: string): void;
+  appInfo(id: string): void;
+  /** The icon's long-press menu, `[{ link, title }]`. */
+  shortcuts(json: string): void;
+  keyboard(): void;
+  checkUpdate(): void;
+  installUpdate(): void;
+  addWidget(): void;
+  changeServer(): void;
+};
+
+/** Where the app's own update stands: `ready` is downloaded, checked and waiting. */
+export type AppUpdate = { state: "none" | "checking" | "loading" | "ready" | "failed"; version?: string; notes?: string[]; why?: string; /** Android lets it go in without a question. */ quiet?: boolean };
+export type AppAbout = { code: number; name: string; server: string; update: AppUpdate };
+/** What the app tells the page: a `pal://` link, the search asked for (with a text shared or selected elsewhere), its update, an app installed or removed. */
+export type AppEvents = { link: string; search: { text?: string }; update: AppUpdate; apps: null };
+
+const native = () => (typeof window === "undefined" ? undefined : (window as { PalApp?: Partial<Native> }).PalApp);
+
+/** Whether this page is inside the Android app. */
+export const inPhoneApp = () => !!native();
+
+/** A call the app may be too old for: whether it took it. */
+export function tell<K extends keyof Native>(call: K, ...args: Parameters<Native[K]>): boolean {
+  const f = native()?.[call] as ((...a: unknown[]) => unknown) | undefined;
+  if (!f) return false;
+  f(...args);
+  return true;
+}
+
+function ask<T>(call: "about" | "apps", none: T): T {
+  try { return JSON.parse(native()?.[call]?.() ?? "") as T; } catch { return none; }
+}
+export const about = () => ask<AppAbout | null>("about", null);
+
+const heard: { [K in keyof AppEvents]?: Set<(v: AppEvents[K]) => void> } = {};
+/** Hears the app; the first listener of the home page says `ready`, which hands over what waited (the link the app was opened with). */
+export function onApp<K extends keyof AppEvents>(event: K, f: (v: AppEvents[K]) => void): () => void {
+  if (!inPhoneApp()) return () => {};
+  (window as { palPhone?: unknown }).palPhone ??= (e: keyof AppEvents, v: never) => { for (const h of heard[e] ?? []) (h as (v: never) => void)(v); };
+  const set = (heard[event] ??= new Set() as never) as Set<(v: AppEvents[K]) => void>;
+  set.add(f);
+  return () => { set.delete(f); };
+}
+
+/** A CSS colour as `#aarrggbb`, read back off a canvas so any the browser knows works. */
+function argb(c: CanvasRenderingContext2D, color: string): string {
+  c.clearRect(0, 0, 1, 1);
+  c.fillStyle = "#0000";
+  c.fillStyle = color;
+  c.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = c.getImageData(0, 0, 1, 1).data;
+  return `#${[a, r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The tokens the app's own screens, system bars and widget are drawn from. */
+const LOOK = { bg: "--pal-bg", card: "--pal-bg-elevated", fg: "--pal-fg", muted: "--pal-fg-muted", line: "--pal-line-strong", accent: "--pal-accent", accentFg: "--pal-accent-fg" };
+
+/** pal's colours to the app, again whenever the page's change. */
+export function shareLook(): () => void {
+  if (!inPhoneApp()) return () => {};
+  const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+  if (!c) return () => {};
+  const probe = document.body.appendChild(document.createElement("i"));
+  probe.hidden = true;
+  let last = "";
+  const send = () => requestAnimationFrame(() => {
+    const look = Object.fromEntries(Object.entries(LOOK).map(([k, v]) => { probe.style.color = `var(${v})`; return [k, argb(c, getComputedStyle(probe).color)]; }));
+    const pinned = document.documentElement.dataset.theme, dark = pinned ? pinned === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    const json = JSON.stringify({ ...look, dark, pinned: !!pinned });
+    if (json !== last) tell("look", (last = json));
+  });
+  const mo = new MutationObserver(send);
+  mo.observe(document.documentElement, { attributes: true });
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  mq.addEventListener("change", send);
+  send();
+  return () => { mo.disconnect(); mq.removeEventListener("change", send); probe.remove(); };
+}
+
+// ---- the phone's own apps ---------------------------------------------------
+
+/** The source the phone's apps are rows of; nothing of it reaches the machine. */
+export const PHONE_APPS = "pal/phone";
+type App = { id: string; name: string };
+const MAX_APPS = 4, OPENED = "pal.phone.opened";
+
+const fold = (s: string) => s.replace(/[ıİ]/g, "i").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** Whether `q` starts the name, one of its words, or spells the words' initials: a phone's launcher finds by these, and anything looser would push pal's own rows down. */
+export function namedBy(name: string, q: string): boolean {
+  const n = fold(name), t = fold(q).trim(), words = n.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return !!t && (n.startsWith(t) || words.some((_, i) => words.slice(i).join(" ").startsWith(t)) || (t.length > 1 && words.map((w) => w[0]).join("").startsWith(t)));
+}
+
+const opened = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(OPENED) ?? "{}"); } catch { return {}; } };
+
+/** The apps a query names, those opened from here most first. */
+export function appHits(apps: App[], q: string, times: Record<string, number> = {}): Hit[] {
+  const found = apps.filter((a) => namedBy(a.name, q));
+  const rank = new Map(new Fzf(found, { selector: (a) => fold(a.name) }).find(fold(q).trim()).map((r, i) => [r.item.id, i]));
+  return found
+    .sort((a, b) => (times[b.id] ?? 0) - (times[a.id] ?? 0) || (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99) || a.name.localeCompare(b.name))
+    .slice(0, MAX_APPS)
+    .map((a) => ({ item: { id: a.id, name: a.name, palette: PHONE_APPS, group: "On this phone", icon: { kind: "image", src: `/__phone/icon/${encodeURIComponent(a.id)}`, mask: "rounded" }, actions: [{ id: "open", title: "Open" }, { id: "info", title: "App info" }] } satisfies Item }));
+}
+
+let installed: App[] | null = null;
+onApp("apps", () => { installed = null; });
+export const phoneApps = (q: string): Hit[] => (inPhoneApp() && q.trim() ? appHits((installed ??= ask<App[]>("apps", [])), q, opened()) : []);
+
+/** Runs a phone app's row; false when the row is not one. */
+export function openPhoneApp(item: Item, action?: string): boolean {
+  if (item.palette !== PHONE_APPS) return false;
+  if (action === "info") return tell("appInfo", item.id);
+  const times = opened();
+  times[item.id] = (times[item.id] ?? 0) + 1;
+  try { localStorage.setItem(OPENED, JSON.stringify(times)); } catch { /* counted next time */ }
+  return tell("launch", item.id);
+}
+
+// ---- links --------------------------------------------------------------------
+
+export type PhoneLink = { open?: string; query?: string; filter?: string } | { bar: string } | { settings: string } | { elsewhere: true };
+
+/** What a `pal://` link opened on the phone does here (docs/links.md): the page's own places; a link that acts is the machine's. */
+export function phoneLink(link: string): PhoneLink {
+  const m = /^pal:\/\/([^?#]*)(?:\?([^#]*))?/.exec(link);
+  if (!m) return { elsewhere: true };
+  const q = new URLSearchParams(m[2] ?? "");
+  const [route = "", ...parts] = m[1].split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
+  const typed = { query: q.get("q") ?? undefined, filter: q.get("filter") ?? undefined };
+  if (route === "" || route === "show" || route === "toggle") return typed;
+  if (route === "open" && parts.length === 2) return { open: parts.join("/"), ...typed };
+  if (route === "bar" && parts.length === 2 && !q.has("action")) return { bar: parts.join("/") };
+  if (route === "settings") return { settings: new URLSearchParams([["settings", ""], ...(parts[0] ? [["page", parts[0]]] : []), ...(q.get("anchor") ? [["anchor", q.get("anchor")!]] : [])]).toString() };
+  return { elsewhere: true };
+}

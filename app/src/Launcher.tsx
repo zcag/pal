@@ -988,9 +988,11 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
   const filter = (id: string) => { setPaletteFilter(id); cur.reset(); };
   // `applyEffect` closes over this render's stack, so the handle is rebuilt per render (cheap: an object).
   const apply = (item: Item, effect: Effect, args?: unknown) => applyEffect(item, effect, args !== undefined ? { args } : undefined);
-  const goBack = () => (confirming ? closeConfirm() : actionsOpen ? closeActions() : nav.depth > 1 ? pop() : undefined);
+  // On a touch screen what is typed at the root is a step of its own: back clears it before it leaves.
+  const typed = props.touch && nav.depth === 1 && query !== "";
+  const goBack = () => (confirming ? closeConfirm() : actionsOpen ? closeActions() : nav.depth > 1 ? pop() : typed ? setQuery("") : undefined);
   useImperativeHandle(ref, () => ({ reset, open: openPalette, switch: switchTo, start, type, focus: (asked?: boolean) => (asked && !surfaceRef.current ? input.current?.focus() : focus()), filter, apply, shown, toast: setToast, update, trigger, missing: missingFromLink, back: goBack }));
-  const layers = nav.depth - 1 + (actionsOpen || confirming ? 1 : 0);
+  const layers = nav.depth - 1 + (actionsOpen || confirming ? 1 : 0) + (typed ? 1 : 0);
   const onLayers = props.onLayers;
   useEffect(() => { onLayers?.(layers); }, [layers, onLayers]);
 

@@ -6,6 +6,7 @@ import { embedOf, emitHost, passOn, picked, toHost } from "./embed";
 import { useEmbedShell } from "./embed-shell";
 import HudPage from "./HudPage";
 import LargePage from "./LargePage";
+import { about, inPhoneApp, onApp, phoneLink, shareLook, tell, type AppUpdate } from "./phone";
 import { NARROW, raise } from "./remote";
 import { historyLayers } from "./remote-history";
 import { isSheetMessage, sheetSrc, type SheetMessage } from "./sheet";
@@ -111,6 +112,42 @@ function useViewportHeight() {
   }, []);
 }
 
+/** After this long out of sight the Android app starts over at the root, as the panel does on the machine. */
+const START_OVER_MS = 90_000;
+
+/** The Android app around the page (phone.ts): the links and searches it hands over, its update, its colours. */
+function usePhoneApp(app: { current: EmbedHandle | null }, close: () => void, sheet: (key: string) => void): AppUpdate | null {
+  const [update, setUpdate] = useState<AppUpdate | null>(() => about()?.update ?? null);
+  useEffect(() => {
+    if (embed || !inPhoneApp()) return;
+    history.replaceState(null, ""); // a reloaded page has no layers, whatever its entry says
+    let left = 0;
+    const home = () => { close(); app.current?.reset(); };
+    const away = () => {
+      if (document.hidden) left = Date.now();
+      else if (left && Date.now() - left > START_OVER_MS) home();
+    };
+    document.addEventListener("visibilitychange", away);
+    const offs = [
+      shareLook(),
+      onApp("update", setUpdate),
+      onApp("search", ({ text }) => { home(); if (text) app.current?.type(text); app.current?.focus(); tell("keyboard"); }),
+      onApp("link", (link) => {
+        const to = phoneLink(link);
+        if ("elsewhere" in to) return raise("pal://hud", { text: "That link works on the machine pal runs on" });
+        if ("settings" in to) { location.search = to.settings; return; }
+        home();
+        if ("bar" in to) return sheet(to.bar);
+        if (to.open) app.current?.open(to.open);
+        if (to.query) app.current?.type(to.query);
+        if (to.filter) app.current?.filter(to.filter);
+      }),
+    ];
+    return () => { document.removeEventListener("visibilitychange", away); for (const off of offs) off(); };
+  }, [app, close, sheet]);
+  return update;
+}
+
 /** pal's mark (public/icon.svg), the strip's way to the panel. */
 const MARK = <svg viewBox="0 0 18 18" aria-hidden><rect x="3.5" y="2.5" width="4" height="13" rx="2" className="pal-remote__mark" /><rect x="9.5" y="7.25" width="6" height="3.5" rx="1.75" /></svg>;
 const SLIDERS = <svg viewBox="0 0 18 18" aria-hidden><path d="M3 5h12M3 9h12M3 13h12" /><circle cx="6.5" cy="5" r="1.6" /><circle cx="11.5" cy="9" r="1.6" /><circle cx="7.5" cy="13" r="1.6" /></svg>;
@@ -181,6 +218,7 @@ export default function RemoteShell() {
     const item = document.querySelector<HTMLElement>(`.pal-remote__item[data-key="${CSS.escape(key)}"]`), r = item?.getBoundingClientRect();
     setSheet({ key, line, x: r ? r.left + r.width / 2 : window.innerWidth / 2, title: item?.getAttribute("aria-label") ?? key });
   }, []);
+  const update = usePhoneApp(app, close, glance);
   const history = useMemo(() => embed ? { sync() {}, popped: () => false } : historyLayers({ push: () => window.history.pushState({ pal: true }, ""), go: (n) => window.history.go(n) }), []);
   useEffect(() => { history.sync(panelLayers + (sheet ? 1 + sheetLayers : 0)); }, [history, panelLayers, sheet, sheetLayers]);
   useEffect(() => {
@@ -256,6 +294,7 @@ export default function RemoteShell() {
             }))}</div>)}
           </div>
         </div>
+        {update?.state === "ready" && <button type="button" className="pal-remote__update" onClick={() => { tell("haptic", "confirm"); tell("installUpdate"); }}>Update</button>}
         <span className="pal-remote__link" aria-hidden title="Reconnecting to pal" />
         {!embed && <a className="pal-remote__settings" href="?settings" aria-label="Settings" title="Settings">{SLIDERS}</a>}
       </header>}

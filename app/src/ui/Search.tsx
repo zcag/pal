@@ -78,6 +78,7 @@ export function Search({ value, onChange, placeholder = "Search…", inputRef, b
         autoCorrect="off"
         autoCapitalize="off"
         spellCheck={false}
+        enterKeyHint="go"
         placeholder={placeholder}
         value={value}
         // Beside argument fields the query keeps its words whole ("Find a ti…" otherwise); the fields scroll instead.

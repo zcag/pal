@@ -10,6 +10,7 @@
  * tab: those are answered on the page (`PAGE_COMMANDS`).
  */
 
+import { tell } from "./phone";
 import { POPOVER_W } from "./ui/popover-size";
 
 type Target = { kind: "Any" } | { kind: string; label: string };
@@ -31,11 +32,15 @@ const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b)
 /** A page narrower than the panel's own layout (remote.css's phone layout): its views are drawn compact, as in the bar popover. */
 export const NARROW = "(max-width: 759px)";
 
+/** How soon after coming into view a page whose pal was updated may still reload under the person. */
+const RENEW_MS = 2500;
+
 /** Whether this document runs in a browser against a pal server rather than inside the app. */
 export const isRemote = () => typeof window !== "undefined" && !!(window as { __PAL_REMOTE__?: boolean }).__PAL_REMOTE__;
 
 /** Text onto the device's clipboard: the async API where the page is a secure context, else the selection copy that works over plain http. */
 export async function copyText(text: string): Promise<boolean> {
+  if (tell("copy", text)) return true;
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);
@@ -88,8 +93,13 @@ export function install(): void {
   const pending = new Map<number, Reply>();
   const queue: string[] = [];
   let seq = 1;
+  let shownAt = performance.now();
   let socket: WebSocket | null = null;
   let backoff = 250;
+  /** The frontend this page is of, as the server names it on every connect (remote.rs `build`). */
+  let build: string | null = null;
+  let retry = 0;
+  const home = pageOf(location.search) === "main" && window.parent === window;
 
   const deliver = (event: string, target: string | null, payload: unknown) => {
     for (const [id, l] of listeners) {
@@ -119,7 +129,19 @@ export function install(): void {
     if (client.settings) settingsAt(client.settings.page, client.settings.anchor);
   };
 
+  /** pal was updated under an open page: the page follows once nobody looks at it, and at once when they come back to it (the app opened again). */
+  const renew = () => {
+    if (document.hidden || performance.now() - shownAt < RENEW_MS) return location.reload();
+    document.addEventListener("visibilitychange", () => location.reload(), { once: true });
+  };
+
   const onMessage = (msg: Incoming) => {
+    if ("event" in msg && msg.event === "pal://build") {
+      const next = String(msg.payload), old = build;
+      build = next;
+      if (home && old !== null && old !== next) renew();
+      return;
+    }
     if ("event" in msg) return deliver(msg.event, msg.target, msg.payload);
     const p = pending.get(msg.id);
     if (!p) return;
@@ -150,9 +172,10 @@ export function install(): void {
     ws.onclose = () => {
       if (socket !== ws) return;
       socket = null;
+      clearTimeout(retry);
       document.documentElement.dataset.remote = "offline";
       for (const [id, p] of pending) { pending.delete(id); p.reject("the connection to pal dropped; try again in a moment"); }
-      setTimeout(connect, backoff);
+      retry = window.setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 5000);
     };
   };
@@ -173,7 +196,7 @@ export function install(): void {
     if (ours) ours.location.href = `/?${q}`;
     else window.open(`/?${q}`, "_blank", "noopener");
   };
-  const openUrl = (url: string) => { if (!device.open?.(url)) window.open(url, "_blank", "noopener"); };
+  const openUrl = (url: string) => { if (!device.open?.(url) && !tell("open", url)) window.open(url, "_blank", "noopener"); };
   /** Commands that move the calling window: the window is the browser tab here, so the page answers them. */
   const PAGE_COMMANDS: Record<string, (args: Record<string, unknown>) => unknown> = {
     hide: () => null,
@@ -237,7 +260,16 @@ export function install(): void {
   w.__PAL_REMOTE__ = true;
   w.__TAURI_INTERNALS__ = internals;
   w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: (_event: string, id: number) => { listeners.delete(id); } };
-  document.addEventListener("visibilitychange", () => send({ visible: document.visibilityState === "visible" }));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify({ visible: false }));
+    shownAt = performance.now();
+    // A phone's socket is often gone by the time the page is looked at again: no waiting out the backoff.
+    if (socket) return send({ visible: true });
+    clearTimeout(retry);
+    connect();
+  });
+  // Back on the network: a socket that looks open may be a dead one, which only a write finds out.
+  window.addEventListener("online", () => { if (!socket) { clearTimeout(retry); connect(); } });
   narrow?.addEventListener("change", () => send({ compact: narrow.matches }));
   connect();
 }

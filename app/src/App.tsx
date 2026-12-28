@@ -4,12 +4,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { Launcher, pickLevel, type LauncherHandle, type LauncherProps, type PanelMode, type PickRow } from "./Launcher";
 import { installMissing, missingInfo, opened } from "./store";
-import { iconOf } from "./items";
+import { FREQUENT, PALETTES, WELCOME, iconOf } from "./items";
+import { openPhoneApp, phoneApps, tell } from "./phone";
 import { mark, surface, useCore, usePrefs, useLiveViews } from "./core";
 import { Confirm, Presence, type ToastSpec } from "./ui";
 import { SHOWN_EVENT } from "./ui/virtual";
 import { usePageVisible } from "./visible";
 import type { Effect } from "./items";
+import type { Hit } from "./ui";
 import type { Item } from "./ui/types";
 /** The window to a design's fitted panel height (compact.rs `panel_fit`), or the full height back (`null`). */
 const panelFit = (height: number | null) => { invoke("panel_fit", { height }).catch(() => {}); };
@@ -20,7 +22,7 @@ type Glance = NonNullable<LauncherProps["glance"]>;
 /** A confirm card the core asks for (`pal://confirm`, deeplink.rs); `null` drops the one up. */
 type Ask = { title: string; message?: string; ok: string; cancel: string; token: number };
 
-export type EmbedHandle = Pick<LauncherHandle, "back" | "open" | "type" | "focus" | "reset">;
+export type EmbedHandle = Pick<LauncherHandle, "back" | "open" | "type" | "filter" | "focus" | "reset">;
 
 /** The panel as a remote page's home (RemoteShell): never hidden, so a pick that would hide it goes back to the root instead. */
 export type AppRemote = {
@@ -42,6 +44,11 @@ export type AppRemote = {
   narrow: boolean;
 };
 
+/** The palettes opened most, for the Android app's long-press menu. */
+function shortcuts(frequent: Hit[]) {
+  tell("shortcuts", JSON.stringify(frequent.filter((h) => h.item.palette === PALETTES).slice(0, 3).map((h) => ({ title: h.item.name, link: `pal://open/${h.item.id}` }))));
+}
+
 export default function App({ remote }: { remote?: AppRemote }) {
   const launcher = useRef<LauncherHandle>(null);
   const home = !!remote;
@@ -51,10 +58,18 @@ export default function App({ remote }: { remote?: AppRemote }) {
   const dismiss = remote?.onDismiss;
   const escaped = useCallback(() => { dismiss?.("escape"); hide(); }, [dismiss, hide]);
   const picked = useCallback(() => { dismiss?.("pick"); hide(); }, [dismiss, hide]);
-  useImperativeHandle(remote?.handle, () => ({ back: () => launcher.current?.back(), open: (p) => launcher.current?.open(p), type: (q) => launcher.current?.type(q), focus: () => launcher.current?.focus(true), reset }), [reset]);
-  const { sources, version, bump, showing, search, inline, fallback, lateFallback, suggest, history, dialog, forget, detail, view, pick: corePick, refresh } = useCore(picked);
+  useImperativeHandle(remote?.handle, () => ({ back: () => launcher.current?.back(), open: (p) => launcher.current?.open(p), type: (q) => launcher.current?.type(q), filter: (id) => launcher.current?.filter(id), focus: () => launcher.current?.focus(true), reset }), [reset]);
+  const { sources, version, bump, showing, search: coreSearch, inline, fallback, lateFallback, suggest, history, dialog, forget, detail, view, pick: corePick, refresh } = useCore(picked);
   const told = remote?.onPick;
-  const pick = useCallback<LauncherProps["onPick"]>((item, query, action, ctx) => { told?.(item, action); return corePick(item, query, action, ctx); }, [corePick, told]);
+  const touch = !!remote?.touch;
+  // On a touch screen: no first-run tips (they teach the machine's hotkeys), and inside the Android app the phone's own apps lead what is typed.
+  const search = useCallback<NonNullable<LauncherProps["search"]>>(async (q, scope, ctx, onPartial) => {
+    const hits = await coreSearch(q, scope, ctx, onPartial);
+    if (!touch || scope) return hits;
+    if (!q.trim()) shortcuts(hits.filter((h) => h.item.group === FREQUENT));
+    return [...phoneApps(q), ...hits.filter((h) => h.item.palette !== WELCOME)];
+  }, [coreSearch, touch]);
+  const pick = useCallback<LauncherProps["onPick"]>((item, query, action, ctx) => { if (openPhoneApp(item, action)) return hide(); told?.(item, action); return corePick(item, query, action, ctx); }, [corePick, told, hide]);
   const prefs = usePrefs();
   // The glance strip's cards (glance.rs): read on every show and every few seconds, the bar items' last renders, so the strip says what the bar says.
   const [glance, setGlance] = useState<Glance>([]);
@@ -72,6 +87,8 @@ export default function App({ remote }: { remote?: AppRemote }) {
   // A remote home has no hotkey to show it: the index first listing, and the tab coming back into view, are its shows (the Now rows and the glance asked again).
   const listed = sources.length > 0;
   useEffect(() => { if (listed && start) launcher.current?.open(start); }, [listed, start]);
+  // The Android app's links and searches need the palettes to be there.
+  useEffect(() => { if (home && listed && !start) tell("ready"); }, [home, listed, start]);
   useEffect(() => {
     if (!home || !listed) return;
     const show = () => { if (document.visibilityState !== "visible") return; launcher.current?.shown(); window.dispatchEvent(new Event(SHOWN_EVENT)); };

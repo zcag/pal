@@ -10,10 +10,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -131,9 +132,40 @@ fn close_all() {
     }
 }
 
-/// Whether any page is connected: the bar's `web` target draws while one is.
+/// Whether any page is connected, or a phone's widget just asked: the bar's `web` target draws while one is.
 pub fn any_connected() -> bool {
-    !lock(&conns().0).is_empty()
+    !lock(&conns().0).is_empty() || GLANCED.load(Ordering::Relaxed)
+}
+
+/// A widget is being drawn with no page open (`draw_a_while`).
+static GLANCED: AtomicBool = AtomicBool::new(false);
+
+/// The bar's items rendering for a widget that asks while nothing shows them: started, given a moment, and stopped again a little later unless a page came.
+pub async fn draw_a_while(app: &AppHandle) {
+    if crate::bar::SUPPORTED || any_connected() {
+        return;
+    }
+    GLANCED.store(true, Ordering::Relaxed);
+    crate::bar::on_pages(app, true);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(crate::phone::DRAW_FOR).await;
+        GLANCED.store(false, Ordering::Relaxed);
+        if !any_connected() {
+            crate::bar::on_pages(&app, false);
+        }
+    });
+    tokio::time::sleep(crate::phone::DRAW_IN).await;
+}
+
+/// Which build of the frontend is served: its index names every other file by hash.
+fn build(app: &AppHandle) -> &'static str {
+    static BUILD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BUILD.get_or_init(|| {
+        use sha2::Digest;
+        let index = frontend(app, "/index.html").map(|(_, b)| b).unwrap_or_default();
+        sha2::Sha256::digest(index).iter().take(8).map(|b| format!("{b:02x}")).collect()
+    })
 }
 
 // ---- the server ----------------------------------------------------------
@@ -178,7 +210,10 @@ fn apply(app: &AppHandle, remote: &pal_core::config::Remote) {
         .route("/__pal/web.js", get(web_module))
         .route("/__pal/embed.js", get(embed_module))
         .route("/__pal/embed.json", get(embed_site))
+        .route("/__pal/cards.json", get(cards))
         .route("/__pal/{*rest}", get(kit))
+        .route("/app", get(|| async { crate::phone::page() }))
+        .route("/app/{name}", get(app_file))
         .fallback(get(asset))
         .with_state(ctx);
     let task = tauri::async_runtime::spawn(async move {
@@ -431,7 +466,7 @@ async fn asset(State(ctx): State<Ctx>, ConnectInfo(peer): ConnectInfo<SocketAddr
                 p => p,
             };
             let r = match frontend(&ctx.app, path) {
-                Some((mime, bytes)) => ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, if path == "/index.html" { "no-cache".into() } else { "max-age=3600".to_string() })], bytes).into_response(),
+                Some((mime, bytes)) => ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, cache_of(path).to_string())], bytes).into_response(),
                 None => StatusCode::NOT_FOUND.into_response(),
             };
             remember(r, auth.token.as_deref(), auth.embed.is_some())
@@ -441,6 +476,15 @@ async fn asset(State(ctx): State<Ctx>, ConnectInfo(peer): ConnectInfo<SocketAddr
         r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, v);
     }
     r
+}
+
+/// How long a browser keeps a file: one named by its hash for good, the index never.
+fn cache_of(path: &str) -> &'static str {
+    match path {
+        "/index.html" => "no-cache",
+        p if p.starts_with("/assets/") => "max-age=31536000, immutable",
+        _ => "max-age=3600",
+    }
 }
 
 /// A file of the frontend: the shell's embedded assets in a release build,
@@ -628,6 +672,19 @@ pub fn remote_embed_answer(app: AppHandle, origin: String, allow: bool) -> Resul
     Ok(remote_status(app))
 }
 
+/// `/app/<name>`: the Android app's own files (phone.rs).
+async fn app_file(State(ctx): State<Ctx>, Path(name): Path<String>) -> Response {
+    crate::phone::file(&ctx.app, &name).await
+}
+
+/// `/__pal/cards.json`: the Android app's widget (phone.rs).
+async fn cards(State(ctx): State<Ctx>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap) -> Response {
+    match gate(&ctx, peer, &headers, None).await {
+        Ok(()) => crate::phone::cards(&ctx.app, &headers).await,
+        Err(r) => *r,
+    }
+}
+
 /// `/__pal/<path>`: the surface kit, which a surface page asks for at its
 /// origin's root (`/__pal/surface.js`, `/__pal/tokens.css`).
 async fn kit(State(ctx): State<Ctx>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, uri: Uri) -> Response {
@@ -694,6 +751,7 @@ async fn serve(app: AppHandle, label: String, socket: WebSocket) {
     if first {
         crate::bar::on_pages(&app, true);
     }
+    let _ = tx.send(Message::Text(json!({ "event": "pal://build", "payload": build(&app) }).to_string().into()));
     crate::views::set_visible(&app, &label, true, false);
     let writer = tauri::async_runtime::spawn(async move {
         while let Some(m) = rx.recv().await {
@@ -798,6 +856,8 @@ pub struct Status {
     trusted_proxies: Vec<String>,
     token: String,
     connected: usize,
+    /// The Android app served at `/app` (phone.rs).
+    app: crate::phone::Served,
     /// `[remote] embed_origins` as written, and each one that parses with its own token and hidden bar items.
     embed_origins: Vec<String>,
     embeds: Vec<Embed>,
@@ -822,7 +882,7 @@ pub fn remote_status(app: AppHandle) -> Status {
     let embeds = embed_origins(&remote.embed_origins).map(|origin| Embed { token: embed_token(&token, &origin), hide: bar_hide(&remote, &origin), origin }).collect();
     let denied = embed_origins(&remote.embed_denied).collect();
     let pending = lock(&PENDING).iter().filter(|o| !embed_origins(&remote.embed_origins).any(|a| &a == *o)).cloned().collect();
-    Status { enabled: remote.enabled, serving, port: remote.port, url, address: remote.address, trusted_proxies: remote.trusted_proxies, token, connected: lock(&conns().0).len(), embed_origins: remote.embed_origins, embeds, pending, denied }
+    Status { enabled: remote.enabled, serving, port: remote.port, url, address: remote.address, trusted_proxies: remote.trusted_proxies, token, connected: lock(&conns().0).len(), app: crate::phone::served(&app), embed_origins: remote.embed_origins, embeds, pending, denied }
 }
 
 /// Settings' Replace: a new token; every page signed in with the old one

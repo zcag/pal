@@ -42,6 +42,7 @@ mod media;
 mod mouse;
 mod ocr;
 mod registry;
+mod phone;
 mod remote;
 mod reserve;
 mod selection;

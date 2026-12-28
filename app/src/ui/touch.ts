@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { tell } from "../phone";
 import { isRemote } from "../remote";
 
 /** A remote page on a touch screen (its main pointer a finger): rows take long presses and carry an actions button, and nothing raises the keyboard unasked. Never inside the app. */
@@ -85,7 +86,7 @@ export function useLongPress(root: RefObject<HTMLElement | null>, onPress: ((ind
 }
 
 /** A tick under the finger; a browser refuses it until the page has been touched. */
-export const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch { /* no motor */ } };
+export const buzz = (ms = 8) => { if (tell("haptic", "tick")) return; try { navigator.vibrate?.(ms); } catch { /* no motor */ } };
 
 /** How far a row is swiped before letting go runs it, the least distance a flick needs, and its speed (px/ms). */
 const ARM = 88, FLICK_MIN = 36, FLICK = 0.55;
