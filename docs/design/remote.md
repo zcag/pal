@@ -250,7 +250,9 @@ for the bar's on/off and hidden items, a Settings section to pick them,
   and a site not yet allowed has to load it to ask. It then fetches
   `/__pal/embed.json` (any origin may read the answer): `allowed`, `signed`
   (this device gets in: its tailnet or `?token=`, so the frames will not
-  show the sign-in page) and the site's default `hide`. A site neither
+  show the sign-in page), the site's default `hide`, and `build`, a hash of
+  the pages, by which a page left open sees that pal was updated
+  (`web/src/update.ts`). A site neither
   allowed nor in `embed_denied` is kept in memory as pending (8 at most,
   until pal restarts) and Settings lists it with Allow and Deny
   (`remote_embed_answer`); the allow list stays pal's, a site cannot add

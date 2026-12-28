@@ -18,6 +18,7 @@ import { define, shown, type FontFace, type PalBar, type PalEvent, type PalPanel
 import { matches, parseKeys } from "./keys.js";
 import { hostLayers } from "./layers.js";
 import type { Pull } from "./pull.js";
+import { followUpdates } from "./update.js";
 import { TOKENS } from "./tokens.js";
 
 export type PalApi = {
@@ -34,7 +35,7 @@ export type PalApi = {
   theme(tokens: Record<string, string> | null): void;
 };
 
-type Site = { allowed: boolean; signed: boolean; hide?: string[] };
+type Site = { allowed: boolean; signed: boolean; hide?: string[]; build?: string };
 
 /** Someone typing: the key belongs to the field. */
 const typing = (e: Event) => {
@@ -341,13 +342,12 @@ function start(script: HTMLScriptElement | undefined, server: string): PalApi {
   api.ready = (async () => {
     const url = new URL("/__pal/embed.json", server);
     if (data.token) url.searchParams.set("token", data.token);
-    let site: Site;
-    try {
+    const ask = async (): Promise<Site | null> => {
       const r = await fetch(url, { credentials: "omit", cache: "no-store" });
-      if (!r.ok) return false;
-      site = await r.json();
-    } catch { return false; }
-    if (!site.allowed || !site.signed) return false;
+      return r.ok ? r.json() : null;
+    };
+    const site = await ask().catch(() => null);
+    if (!site?.allowed || !site.signed) return false;
     if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true }));
     up = true;
 
@@ -385,6 +385,7 @@ function start(script: HTMLScriptElement | undefined, server: string): PalApi {
     const mo = new MutationObserver(follow);
     for (const el of [document.documentElement, document.body]) mo.observe(el, { attributes: true });
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", follow);
+    if (site.build) followUpdates(site.build, async () => (await ask())?.build, () => isOpen() || !!bar?.layers);
     return true;
   })().catch(() => false);
   return api;

@@ -158,13 +158,16 @@ pub async fn draw_a_while(app: &AppHandle) {
     tokio::time::sleep(crate::phone::DRAW_IN).await;
 }
 
-/// Which build of the frontend is served: its index names every other file by hash.
+/// Which build of the frontend is served: its index names every other file by hash, but the embed module, which other sites load by name.
 fn build(app: &AppHandle) -> &'static str {
     static BUILD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     BUILD.get_or_init(|| {
         use sha2::Digest;
-        let index = frontend(app, "/index.html").map(|(_, b)| b).unwrap_or_default();
-        sha2::Sha256::digest(index).iter().take(8).map(|b| format!("{b:02x}")).collect()
+        let mut h = sha2::Sha256::new();
+        for path in ["/index.html", "/__pal/embed.js"] {
+            h.update(frontend(app, path).map(|(_, b)| b).unwrap_or_default());
+        }
+        h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect()
     })
 }
 
@@ -604,6 +607,9 @@ struct Site {
     /// The bar items hidden on this site unless the device picked its own (`[remote] embed_bar_hide`).
     #[serde(skip_serializing_if = "Option::is_none")]
     hide: Option<Vec<String>>,
+    /// The pages this pal serves (`build`), for a page left open to see it was updated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    build: Option<&'static str>,
 }
 
 /// `/__pal/embed.json`: whether the asking site may show pal, and this
@@ -613,12 +619,15 @@ async fn embed_site(State(ctx): State<Ctx>, ConnectInfo(peer): ConnectInfo<Socke
     let remote = crate::settings::config(&ctx.app).remote;
     let origin = headers.get(header::ORIGIN).and_then(|h| h.to_str().ok()).and_then(origin_of);
     let site = match origin.as_deref().filter(|o| embed_origins(&remote.embed_origins).any(|a| &a == o)) {
-        Some(o) => Site { allowed: true, signed: allowed(&ctx.app, peer.ip(), &headers, auth.token.as_deref()).await, hide: Some(bar_hide(&remote, o)) },
+        Some(o) => {
+            let signed = allowed(&ctx.app, peer.ip(), &headers, auth.token.as_deref()).await;
+            Site { allowed: true, signed, hide: Some(bar_hide(&remote, o)), build: signed.then(|| build(&ctx.app)) }
+        }
         None => {
             if let Some(o) = origin.filter(|o| !embed_origins(&remote.embed_denied).any(|d| &d == o)) {
                 ask(&ctx.app, o);
             }
-            Site { allowed: false, signed: false, hide: None }
+            Site { allowed: false, signed: false, hide: None, build: None }
         }
     };
     let mut r = ([(header::CACHE_CONTROL, "no-store")], axum::Json(site)).into_response();

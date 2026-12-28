@@ -49,6 +49,11 @@ matches it, and does the rest itself:
   pal with it.
 - **A link a pick opens** opens in a new tab, unless the page handles
   `pal-open` itself and calls `preventDefault()`.
+- **Up to date by itself**: a page left open while pal was updated loads
+  again once nobody has looked at it for 5 minutes, so a new pal is there
+  when you come back. Not while a text field has something typed in it,
+  something is playing, or pal is open, and not when the page handles
+  `pal-update` on `window` and calls `preventDefault()`.
 - **Silent when pal is not there**: unreachable, the site not allowed, or
   the device not signed in, it draws nothing and throws nothing.
 
