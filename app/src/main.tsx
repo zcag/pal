@@ -34,6 +34,7 @@ if (remote) document.documentElement.dataset.shell = bar ? "sheet" : "remote";
 // Framed by another site (embed.ts): which embed, and whether it lets the host's page show through.
 const embed = remote ? embedOf(location.search) : null;
 if (embed) document.documentElement.dataset.embed = embed.kind;
+if (embed?.kind === "panel" && params.has("sheet")) document.documentElement.dataset.sheet = "";
 if (remote && params.has("transparent")) document.documentElement.dataset.transparent = "";
 
 const page: Promise<{ default: ComponentType }> = gallery ? import("./gallery/Gallery") : settings ? import("./Settings") : hud ? import("./HudPage") : large ? import("./LargePage") : keycast ? import("./KeycastPage") : bar ? import("./BarPage") : remote ? import("./RemoteShell") : Promise.resolve({ default: App });

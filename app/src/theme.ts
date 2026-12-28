@@ -13,6 +13,7 @@
  * load), which tokens.css reads for the compact geometry, and
  * `general.design` on `data-design`, which the design's CSS (ui/designs/) reads.
  */
+import type { FontFace } from "../../web/src/protocol";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -61,11 +62,24 @@ export function schemeInForce(el: HTMLElement = document.documentElement): "ligh
   return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-/** An embed host's tokens (embed-shell.ts, already checked), over the theme file's for whichever scheme is in force: the host sends its own scheme's. */
-let hostTokens: Record<string, string> = {};
+/** The host's faces of the fonts its tokens name, loaded once each; only `url()`s over http(s), so a face cannot reach anything else. */
+const loaded = new Set<string>();
+function loadFaces(faces: FontFace[]) {
+  for (const f of faces) {
+    const id = JSON.stringify(f);
+    if (loaded.has(id) || /["'\\]/.test(f.family) || [...f.src.matchAll(/url\(([^)]*)\)/g)].some(([, u]) => !/^"?https?:\/\//.test(u))) continue;
+    loaded.add(id);
+    new window.FontFace(f.family, f.src, { weight: f.weight, style: f.style }).load().then((face) => document.fonts.add(face), () => {});
+  }
+}
 
-export function applyHostTokens(vars: Record<string, string>) {
-  hostTokens = vars;
+/** An embed host's tokens and fonts (embed-shell.ts, already checked), over the theme file's for whichever scheme is in force: the host sends its own scheme's. */
+export type HostLook = { vars: Record<string, string>; fonts: FontFace[] };
+export let hostLook: HostLook = { vars: {}, fonts: [] };
+
+export function applyHostLook(look: HostLook) {
+  hostLook = look;
+  loadFaces(look.fonts);
   applyThemeFile(current);
 }
 
@@ -82,7 +96,7 @@ export function applyThemeFile(t: ThemeFile | null, el: HTMLElement = document.d
   current = t;
   for (const k of applied) el.style.removeProperty(k);
   applied = [];
-  const vars = { ...(t?.theme[schemeInForce(el)] ?? {}), ...hostTokens };
+  const vars = { ...(t?.theme[schemeInForce(el)] ?? {}), ...hostLook.vars };
   for (const [k, v] of Object.entries(vars)) {
     if (!k.startsWith("--pal-")) continue;
     el.style.setProperty(k, v);

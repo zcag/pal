@@ -18,7 +18,7 @@ export { Detail } from "./Detail";
 export { View, hasSurface } from "./View";
 export { SurfaceContext, type SurfaceHandle, type SurfaceHost } from "./Surface";
 export { ActionPanel, actionShortcut } from "./ActionPanel";
-export { Footer, Hints } from "./Footer";
+export { Footer, Hints, TouchBar } from "./Footer";
 export { Form, useSubmitKey } from "./Form";
 export { Confirm } from "./Confirm";
 export { Empty, Skeleton } from "./Empty";

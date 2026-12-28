@@ -6,7 +6,7 @@
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ActionPanel, Confirm, Detail, Empty, Skeleton, Footer, Form, Hints, Grid, List, Panel, Presence, Search, SurfaceContext, Toast, View,
+  ActionPanel, Confirm, Detail, Empty, Skeleton, Footer, Form, Hints, Grid, List, Panel, Presence, Search, SurfaceContext, Toast, TouchBar, View,
   followCursor, groupBySection, domId, graphemePositions, hasShortcut, isMac, shiftedArrow, useCursor, useKeys, useNavStack, useSubmitKey, type Command, type Hit, type ListHandle, type ToastSpec,
   hasSurface, anchorOf, idsOf, isMarked, markRange, markable, multiActions, pickIds, prune, step, toggle, viewCursor, viewMarks, type Selection, type SurfaceHandle, type SurfaceHost,
 } from "./ui";
@@ -216,7 +216,7 @@ export type ViewOpen = { extension: string; palette?: string; bar?: string; id: 
  * surface page (`ViewPost`); `shown`, the level shown or hidden with its
  * window, for that page too.
  */
-export type ViewUpdate = { extension: string; palette?: string | null; bar?: string | null; id?: string | null; spec?: ViewSpec | { tree: ViewNode }; post?: { pal: string; data?: unknown; key?: unknown; value?: unknown }; shown?: boolean };
+export type ViewUpdate = { extension: string; palette?: string | null; bar?: string | null; id?: string | null; spec?: ViewSpec | { tree: ViewNode; touch?: ViewSpec["touch"] }; post?: { pal: string; data?: unknown; key?: unknown; value?: unknown }; shown?: boolean };
 /** Where a surface page's calls go (App wires the host): its URL on the extension's `ext://` origin, and a call the host answers for that level. */
 export type SurfaceBridge = { url(extension: string, src: string): string; call(level: { extension: string; palette: string; args?: unknown }, method: string, params: Record<string, unknown>): Promise<unknown> };
 /** A bar item's own level (BarPage's `levelOf`) keys its `palette` as `bar:ext/item`: a source key is `ext/palette`, and an extension may name a bar item after one of its palettes (github's prs, issues, notifications), so the bare key would resolve to the palette and a pick would go there. */
@@ -473,7 +473,10 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
   const scopeFilter = view.kind === "palette" && scope?.filters?.length ? paletteFilter ?? scope.filters[0].id : undefined;
   const ctx = useMemo<Ctx | undefined>(() => (scopeFilter !== undefined || args !== undefined ? { filter: scopeFilter, args } : undefined), [scopeFilter, args]);
   /** A game surface's level (docs/design/game-surface.md): its actions go to the page, and the keys and the focus are the page's. */
-  const surfaceView = isView && hasSurface(spec?.tree);
+  /** The view as this screen draws it: a touch screen's own tree when the extension gave one (`View.touch`). */
+  const touchView = props.touch ? spec?.touch : undefined;
+  const tree = touchView?.tree ?? spec?.tree;
+  const surfaceView = isView && hasSurface(tree);
   const bridge = props.surface;
   const viewPalette = view.kind === "view" ? view.palette : undefined;
   /** A view level's markable rows (`NodeBase.mark`), in the tree's order: what cmd/shift clicks and shifted arrows mark there, as a list's rows. */
@@ -879,7 +882,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
   };
   /** Tab on a row that completes: its text in the box as if typed there, the level listing again (no jump into a palette: the text is the row's, not a word typed forward). */
   const completeTo = (q: string) => { keyAt.current = performance.now(); setHistIdx(-1); nav.setQuery(q); if (!hold) cur.reset(); };
-  const closeActions = () => { setActionsOpen(false); focus(); };
+  const closeActions = () => { setActionsOpen(false); setHeldTitle(undefined); focus(); };
   const closeConfirm = () => { setConfirming(null); focus(); };
   const shown = useCallback(() => { setSuggestSeq((n) => n + 1); hist.current = null; setHold(false); }, []);
   const reset = useCallback(() => { nav.reset(); cur.reset(); setPaletteFilter(undefined); setSel(null); setActionsOpen(false); setConfirming(null); setToast(null); setBusy(false); setHistIdx(-1); shown(); focusInput(); }, [nav.reset, cur.reset, shown]);
@@ -977,7 +980,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
     }
     const spec = u.spec;
     if (!spec || typeof spec !== "object" || !spec.tree) return;
-    nav.patch((v) => (names(v, u) ? { ...v, spec: "actions" in spec && Array.isArray(spec.actions) ? toView(spec) : { ...v.spec, tree: spec.tree } } : v));
+    nav.patch((v) => (names(v, u) ? { ...v, spec: "actions" in spec && Array.isArray(spec.actions) ? toView(spec) : { ...v.spec, tree: spec.tree, touch: spec.touch && toView({ tree: spec.tree, actions: [], touch: spec.touch }).touch } } : v));
   }, [nav.patch, names]);
   const trigger = useCallback((name: string) => { const top = level.current; if (top.kind === "view" && byKey.get(top.palette)?.on?.includes(name)) reask(name); }, [byKey, reask]);
   // Not memoised: `setQuery` reads this render's level, query and hold (a memo on it kept the first render's).
@@ -1133,7 +1136,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
     }
     if (cmd.type === "submit" || cmd.type === "cancel") return false;
     // A click on a node carrying `action` (View.tsx): the action of that id, listed or hidden, with what the control read (a slider's fraction).
-    if (cmd.type === "action") { const a = actions.find((x) => x.id === cmd.id); if (!a) return false; if (cmd.values && !a.confirm) { setActionsOpen(false); focus(); return pickView(a, cmd.values); } return run(a); }
+    if (cmd.type === "action") { const a = actions.find((x) => x.id === cmd.id) ?? touchView?.actions?.find((x) => x.id === cmd.id); if (!a) return false; if (cmd.values && !a.confirm) { setActionsOpen(false); focus(); return pickView(a, cmd.values); } return run(a); }
     if (cmd.type === "primary" || cmd.type === "secondary") {
       const a = runnable[cmd.type === "primary" ? 0 : 1];
       return a ? run(a) : sel && cmd.type === "primary" ? noMulti() : false;
@@ -1147,6 +1150,17 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
     if (!a && sel) { const one = view.spec.actions.find((x) => !x.hidden && hasShortcut(x, combo)); if (one) return oneRow(one); }
     return a ? run(a) : false;
   };
+  /** A long press on a touch view's row (`NodeBase.hold`): its action, then the actions under that action's title once the tree it answers with is in. */
+  const holding = useRef<string | null>(null);
+  const [heldTitle, setHeldTitle] = useState<string | undefined>(undefined);
+  const onHoldNode = (id: string) => { if (viewCommand({ type: "action", id }) === false) return; holding.current = id; bump((n) => n + 1); };
+  useEffect(() => {
+    if (!holding.current || busy) return;
+    const id = holding.current;
+    holding.current = null;
+    setHeldTitle((touchView?.actions ?? actions).find((a) => a.id === id)?.title);
+    setActionsOpen(true);
+  });
   /** The row a shifted arrow left, while its action's tree is on the way; null when the cursor was on no markable row. */
   const stepFrom = useRef<string | null | undefined>(undefined);
   /** A step's marks are set in this commit: the queue waits for the render that has them, so a key queued behind the arrow runs over them. */
@@ -1173,7 +1187,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
 
   /** `confirmed`: the user already said yes to `a.confirm`. */
   const run = (a: Action, confirmed = false) => {
-    setActionsOpen(false);
+    setActionsOpen(false); setHeldTitle(undefined);
     if (a.confirm && !confirmed) return setConfirming(a);
     setConfirming(null);
     focus();
@@ -1428,6 +1442,8 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
   /** The footer's primary hint and Enter handler, one place: the footer draws it, the search row's right side in compact mode, or the cursor row where a design puts the keys. */
   const primaryHint = isShow ? { title: listed[0]?.title ?? "Back" } : form ? { title: form.spec.submit.title, shortcut: submitKey } : (isView || isMissing || current) && primaryAction ? { title: primaryAction.title } : undefined;
   const onPrimary = () => (isShow ? (listed[0] ? run(listed[0]) : pop()) : form ? requestSubmit() : isView ? viewCommand({ type: "primary" }) : isMissing ? primaryAction && run(primaryAction) : sel ? (runnable[0] ? run(runnable[0]) : noMulti()) : current && listed[0] && run(listed[0]));
+  /** The buttons along the bottom of a touch view, in place of the footer. */
+  const touchActions = (touchView?.bar ?? []).flatMap((b) => { const a = [...actions, ...(touchView?.actions ?? [])].find((x) => x.id === b.action); return a ? [{ ...a, icon: b.glyph ? { kind: "glyph" as const, value: b.glyph } : a.icon }] : []; });
   const rowHints = compact ? undefined : <Hints primary={primaryHint} actions={listed.length > 0} onPrimary={onPrimary} onActions={() => setActionsOpen(true)} />;
   const glanceStrip = glanceCards.length && props.onGlance ? <GlanceStrip cards={glanceCards} onOpen={props.onGlance} /> : null;
   // ⌥1–⌥4 open the strip's cards (the key code: ⌥1 types "¡"); only over the empty root, so a typed ⌥ character is never taken.
@@ -1449,7 +1465,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
     : view.kind === "show"
     ? <div ref={show} className="pal-show" role="document" aria-label={showTitle}><Detail detail={view.detail} loading={view.loading} /></div>
     : view.kind === "view"
-    ? (spec ? <SurfaceContext.Provider value={surfaceHost}><View tree={spec.tree} label={viewTitle} autoFocus follow={spec.follow} rootRef={viewEl} onAction={(id, values) => viewCommand({ type: "action", id, values })} marked={sel && sel.palette === viewPalette ? idsOf(sel) : undefined} onMark={viewRows.length ? markView : undefined} /></SurfaceContext.Provider> : null)
+    ? (spec && tree ? <SurfaceContext.Provider value={surfaceHost}><View key={touchView ? "touch" : "desk"} tree={tree} touch={touchView ? "own" : props.touch ? "scaled" : undefined} onHold={touchView ? onHoldNode : undefined} label={viewTitle} autoFocus follow={spec.follow} rootRef={viewEl} onAction={(id, values) => viewCommand({ type: "action", id, values })} marked={sel && sel.palette === viewPalette ? idsOf(sel) : undefined} onMark={viewRows.length ? markView : undefined} /></SurfaceContext.Provider> : null)
     : form
     // The title is the search row's (as for a view), so the form draws none of its own.
     ? <div ref={formEl} className="pal-form-level" aria-busy={busy || undefined}><Form key={form.key} fields={form.spec.fields} submitTitle={form.spec.submit.title} cancelTitle={form.spec.cancel} errors={form.spec.errors} onSubmit={submitForm} onCancel={pop} /></div>
@@ -1473,10 +1489,11 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
       onFit={onPanelFit}
       hold={hold}
       place={extensionPlace ?? placeOf(levelIcon)}
-      search={<Search value={query} onChange={setQuery} inputRef={input} back={back} args={argRow ? { fields: argRow.args!, values: argValues, invalid: argInvalid, onChange: setArg, firstRef: argFirst, onEscape: focus } : undefined} filter={filterSpec} listId={isShow || isView || isForm || isMissing ? undefined : LIST_ID} activeId={hits.length ? domId(LIST_ID, cur.cursor) : undefined} popup={isGrid ? "grid" : "listbox"} loading={loading} placeholder={placeholder} readOnly={isShow || isMissing} title={(isView && !viewInput) || isForm ? viewTitle : undefined} hint={compact ? primaryHint : undefined} onHint={compact ? onPrimary : undefined} count={compact ? (sel ? sel.items.length : undefined) : undefined} />}
+      search={<Search onMore={touchView && !viewInput && !touchActions.length && listed.length ? () => setActionsOpen(true) : undefined} value={query} onChange={setQuery} inputRef={input} back={back} args={argRow ? { fields: argRow.args!, values: argValues, invalid: argInvalid, onChange: setArg, firstRef: argFirst, onEscape: focus } : undefined} filter={filterSpec} listId={isShow || isView || isForm || isMissing ? undefined : LIST_ID} activeId={hits.length ? domId(LIST_ID, cur.cursor) : undefined} popup={isGrid ? "grid" : "listbox"} loading={loading} placeholder={placeholder} readOnly={isShow || isMissing} title={(isView && !viewInput) || isForm ? viewTitle : undefined} hint={compact ? primaryHint : undefined} onHint={compact ? onPrimary : undefined} count={compact ? (sel ? sel.items.length : undefined) : undefined} />}
       aside={!paneless && showDetail && !isShow && !isView && !isForm && !isMissing && (paneDetail ? <Detail detail={paneDetail} loading={paneLoading} /> : <Empty title="No details" />)}
-      footer={compact ? undefined :
+      footer={compact || (touchView && !viewInput && !touchActions.length) ? undefined : touchView && !viewInput ? <TouchBar actions={touchActions} onRun={(a) => viewCommand({ type: "action", id: a.id })} /> :
         <Footer
+          keep={props.touch && !!viewInput}
           icon={isShow || isView || isForm ? levelIcon : current?.icon}
           title={view.kind === "root" ? `${hits.length}${hits.length === LIMIT ? "+" : ""} of ${total}` : isShow ? showTitle : isView || isForm ? viewTitle : card ? card.title : current?.name}
           note={updating && !isShow && !isView && !isForm && !isMenu ? "updating…" : undefined}
@@ -1490,7 +1507,7 @@ export const Launcher = forwardRef<LauncherHandle, LauncherProps>(function Launc
       overlay={
         <>
           <Presence show={!!toast} dur="base">{toast && <Toast toast={toast} />}</Presence>
-          <Presence show={actionsOpen}><ActionPanel actions={actions} onRun={run} onClose={closeActions} title={isView ? viewTitle : current?.name} /></Presence>
+          <Presence show={actionsOpen}><ActionPanel actions={actions} onRun={run} onClose={closeActions} title={isView ? heldTitle ?? viewTitle : current?.name} /></Presence>
           <Presence show={!!confirming}>{confirming && <Confirm title={confirming.confirm!} message={sel && confirming.multi ? `On ${sel.items.length} selected ${sel.items.length === 1 ? "row" : "rows"}` : undefined} action={confirming.title} destructive={confirming.style === "destructive"} onConfirm={() => run(confirming, true)} onCancel={closeConfirm} />}</Presence>
         </>
       }

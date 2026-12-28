@@ -8,13 +8,14 @@ import HudPage from "./HudPage";
 import LargePage from "./LargePage";
 import { NARROW, raise } from "./remote";
 import { historyLayers } from "./remote-history";
-import { isSheetMessage, sheetSrc } from "./sheet";
-import { schemeInForce } from "./theme";
+import { isSheetMessage, sheetSrc, type SheetMessage } from "./sheet";
+import { hostLook, schemeInForce } from "./theme";
 import { Presence } from "./ui";
 import { bySide, hiddenKeys, type Side } from "./bar-sides";
 import { MenubarItem, defaultLook, shapeItem, type BarLook, type BarStripItem } from "./ui/BarStrip";
 import { partsOf } from "./ui/bar-model";
-import { touchFirst, useMedia } from "./ui/touch";
+import { pullDown, type Pull } from "../../web/src/pull";
+import { touchFirst, useMedia, usePress } from "./ui/touch";
 import { POPOVER_W } from "./ui/popover-size";
 import { ItemPicker, pickerHeight } from "./embed-picker";
 
@@ -67,6 +68,37 @@ function useSheetScale() {
   return { ref, scale: Math.min(1, room / POPOVER_W) };
 }
 
+/**
+ * The card a finger pulls down to close: `ref` on the card, `pull` for a
+ * frame in it whose content was pulled (sheet.ts). The distance is
+ * `--pal-pull` on the sheet, over whatever the card's own motion does.
+ */
+function usePull(on: boolean, close: () => void) {
+  const card = useRef<HTMLElement | null>(null), off = useRef<(() => void) | null>(null);
+  const pull = useMemo<Pull>(() => ({
+    onPull: (dy) => {
+      const el = card.current, sheet = el?.parentElement;
+      if (!el || !sheet) return;
+      sheet.dataset.pulling = "";
+      sheet.style.setProperty("--pal-pull", `${dy}px`);
+      sheet.style.setProperty("--pal-pull-left", String(Math.max(0, 1 - dy / el.offsetHeight)));
+    },
+    onDone: (gone) => {
+      const sheet = card.current?.parentElement;
+      delete sheet?.dataset.pulling;
+      if (gone) return close();
+      sheet?.style.removeProperty("--pal-pull");
+      sheet?.style.removeProperty("--pal-pull-left");
+    },
+  }), [close]);
+  const ref = useCallback((el: HTMLElement | null) => {
+    off.current?.();
+    off.current = el && on ? pullDown(el, pull) : null;
+    if (el) card.current = el;
+  }, [on, pull]);
+  return { ref, pull };
+}
+
 /** The page's height as the keyboard leaves it: iOS keeps the layout viewport and shrinks only the visual one. */
 function useViewportHeight() {
   useEffect(() => {
@@ -79,6 +111,8 @@ function useViewportHeight() {
   }, []);
 }
 
+/** pal's mark (public/icon.svg), the strip's way to the panel. */
+const MARK = <svg viewBox="0 0 18 18" aria-hidden><rect x="3.5" y="2.5" width="4" height="13" rx="2" className="pal-remote__mark" /><rect x="9.5" y="7.25" width="6" height="3.5" rx="1.75" /></svg>;
 const SLIDERS = <svg viewBox="0 0 18 18" aria-hidden><path d="M3 5h12M3 9h12M3 13h12" /><circle cx="6.5" cy="5" r="1.6" /><circle cx="11.5" cy="9" r="1.6" /><circle cx="7.5" cy="13" r="1.6" /></svg>;
 
 /**
@@ -107,14 +141,35 @@ export default function RemoteShell() {
   const [sheet, setSheet] = useState<{ key: string; x: number; title: string; line?: number; segment?: string } | null>(null);
   const [frameHeight, setHeight] = useState<number | null>(null);
   const fit = useSheetScale();
-  const height = frameHeight === null ? null : frameHeight * fit.scale;
-  const [panelLayers, setPanelLayers] = useState(0);
-  const sheetUp = useRef(false);
-  sheetUp.current = !!sheet;
+  const scale = touch ? 1 : fit.scale;
+  const height = frameHeight === null ? null : frameHeight * scale;
+  const [panelLayers, setPanelLayers] = useState(0), [sheetLayers, setSheetLayers] = useState(0);
+  const frame = useRef<HTMLIFrameElement>(null);
+
+  const onLook = useCallback(() => frame.current?.contentWindow?.postMessage({ pal: "sheet", look: hostLook } satisfies SheetMessage, location.origin), []);
 
   /** The strip's item picker (an embed's, embed-picker.tsx), open under `x`. */
   const [picking, setPicking] = useState<number | null>(null);
   const close = useCallback(() => { setSheet(null); setPicking(null); }, []);
+  const dropped = !!sheet || picking !== null;
+  /** One layer off the top: what the sheet has open, the sheet, the panel's. */
+  const inSheet = useRef(0);
+  inSheet.current = sheet ? sheetLayers : 0;
+  const isDropped = useRef(false);
+  isDropped.current = dropped;
+  const back = useCallback(() => {
+    if (inSheet.current) frame.current?.contentWindow?.postMessage({ pal: "sheet", back: true } satisfies SheetMessage, location.origin);
+    else if (isDropped.current) close();
+    else app.current?.back();
+  }, [close]);
+  /** On a phone a strip's popover is a sheet from the screen's bottom, so the host gives the frame the whole screen until it has gone. */
+  const full = embed?.kind === "bar" && touch && narrow;
+  const [up, setUp] = useState(false);
+  useEffect(() => { if (dropped) setUp(true); }, [dropped]);
+  const exited = () => { if (!isDropped.current) setUp(false); };
+  const card = usePull(touch, close), picker = usePull(touch, close);
+  const bar = useRef<HTMLDivElement>(null);
+  usePress(bar, ".pal-remote__strip", embed?.kind === "bar" ? (_el, x) => { setSheet(null); setPicking(x); } : undefined);
   const pick = (key: string) => {
     const next = new Set(hidden);
     if (!next.delete(key)) next.add(key);
@@ -127,12 +182,16 @@ export default function RemoteShell() {
     setSheet({ key, line, x: r ? r.left + r.width / 2 : window.innerWidth / 2, title: item?.getAttribute("aria-label") ?? key });
   }, []);
   const history = useMemo(() => embed ? { sync() {}, popped: () => false } : historyLayers({ push: () => window.history.pushState({ pal: true }, ""), go: (n) => window.history.go(n) }), []);
-  useEffect(() => { history.sync(panelLayers + (sheet ? 1 : 0)); }, [history, panelLayers, sheet]);
+  useEffect(() => { history.sync(panelLayers + (sheet ? 1 + sheetLayers : 0)); }, [history, panelLayers, sheet, sheetLayers]);
   useEffect(() => {
-    const pop = () => { if (!history.popped()) return; if (sheetUp.current) close(); else app.current?.back(); };
+    const pop = () => { if (history.popped()) back(); };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
-  }, [history, close]);
+  }, [history, back]);
+  useEffect(() => {
+    if (!embed?.sheet || !touch) return;
+    return pullDown(document.documentElement, { onPull: (pull) => toHost({ pal: "embed", pull }), onDone: (pulled) => toHost({ pal: "embed", pulled }) });
+  }, [touch]);
 
   useEffect(() => {
     const on = (e: MessageEvent) => {
@@ -140,15 +199,19 @@ export default function RemoteShell() {
       const m = e.data;
       if ("size" in m) setHeight(m.size);
       else if ("hide" in m) close();
+      else if ("layers" in m) setSheetLayers(m.layers);
+      else if ("pull" in m) card.pull.onPull(m.pull);
+      else if ("pulled" in m) card.pull.onDone(m.pulled);
+      else if ("ask" in m) onLook();
+      else if ("back" in m || "look" in m) return;
       else if ("embed" in m) { if (embed) toHost(m.embed); }
       else raise(m.event, m.payload);
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
-  }, [close]);
-  useEffect(() => { if (!sheet) setHeight(null); }, [sheet]);
-  const scaled = fit.scale < 1 ? { width: POPOVER_W, height: `${100 / fit.scale}%`, transform: `scale(${fit.scale})`, transformOrigin: "0 0" } : undefined;
-  const dropped = !!sheet || picking !== null;
+  }, [close, onLook, card.pull]);
+  useEffect(() => { setSheetLayers(0); if (!sheet) setHeight(null); }, [sheet]);
+  const scaled = scale < 1 ? { width: POPOVER_W, height: `${100 / scale}%`, transform: `scale(${scale})`, transformOrigin: "0 0" } : undefined;
   useEffect(() => {
     if (!dropped) {
       if (embed?.kind !== "bar") return;
@@ -161,15 +224,16 @@ export default function RemoteShell() {
     return () => window.removeEventListener("keydown", esc);
   }, [dropped, close]);
 
-  useEmbedShell(embed, { app, sheet, height, picker: picking === null ? null : pickerHeight(all.length), close, scheme, onHide, all });
+  useEmbedShell(embed, { app, sheet, height, picker: picking === null ? null : pickerHeight(all.length, touch), close, back, touch, full: full && (dropped || up), layers: embed?.kind === "bar" ? (dropped ? 1 + (sheet ? sheetLayers : 0) : 0) : panelLayers, scheme, onHide, onLook, all });
   const remote = useMemo<AppRemote>(() => ({ touch, narrow, onGlance: glance, onLayers: setPanelLayers, handle: app, home: embed?.palette, onPick: embed ? (item, action) => emitHost("pick", picked(item, action)) : undefined, onDismiss: embed ? (reason) => emitHost("dismiss", { reason }) : undefined }), [touch, narrow, glance]);
   /** A mouse wheel scrolls a strip wider than the page sideways, as a trackpad does. */
   const sideways = (e: WheelEvent<HTMLDivElement>) => { if (!e.deltaX && e.deltaY) e.currentTarget.scrollLeft += e.deltaY; };
   const shaped = bySide(items.filter((it) => !hidden.has(it.key)).map((it) => { const look = { ...defaultLook, ...it.look }; return { key: it.key, look, position: it.position, item: shapeItem(it.item, look) }; }).filter((it) => !it.item.hidden));
 
   return (
-    <div className="pal-remote" data-sheet={sheet ? "" : undefined}>
-      {strip && <header className="pal-remote__top">
+    <div className="pal-remote" data-sheet={sheet ? "" : undefined} data-full={full || undefined}>
+      {strip && <header className="pal-remote__top" ref={bar}>
+        {embed?.opener && touch && <button type="button" className="pal-remote__opener" aria-label="Open pal" onClick={() => { close(); emitHost("toggle", {}); }}>{MARK}</button>}
         <div className="g-bar pal-remote__strip" data-theme={scheme} role="toolbar" aria-label="Bar items" onWheel={sideways} onContextMenu={embed?.kind === "bar" ? (e) => { e.preventDefault(); setSheet(null); setPicking(e.clientX); } : undefined}>
           <div className="g-mb pal-remote__items">
             {/* A pictured item is a button per part, as the menu bar draws it (`Draw::parts`): a segment's opens the sheet on that segment. */}
@@ -198,22 +262,22 @@ export default function RemoteShell() {
       {panel && <main className="pal-remote__main">
         <App remote={remote} />
       </main>}
-      <Presence show={!!sheet} dur="base">
+      <Presence show={!!sheet} dur="base" onExited={exited}>
         {sheet && (
           <div className="pal-remote-sheet" style={{ "--pal-sheet-x": `${sheet.x}px` } as CSSProperties}>
             <div className="pal-remote-sheet__scrim" onClick={close} aria-hidden />
-            <div ref={fit.ref} className="pal-remote-sheet__card" role="dialog" aria-label={sheet.title} data-sized={height !== null || undefined} style={height !== null ? ({ "--pal-sheet-h": `${height}px` } as CSSProperties) : undefined}>
-              <iframe key={`${sheet.key}:${sheet.line}:${sheet.segment ?? ""}`} className="pal-remote-sheet__frame" src={sheetSrc(sheet.key, sheet.line, sheet.segment) + (embed ? passOn(location.search) : "")} title={sheet.title} allow="clipboard-write" style={scaled} />
+            <div ref={(el) => { fit.ref(el); card.ref(el); }} className="pal-remote-sheet__card" role="dialog" aria-label={sheet.title} data-sized={height !== null || undefined} style={height !== null ? ({ "--pal-sheet-h": `${height}px` } as CSSProperties) : undefined}>
+              <iframe ref={frame} key={`${sheet.key}:${sheet.line}:${sheet.segment ?? ""}`} className="pal-remote-sheet__frame" src={sheetSrc(sheet.key, sheet.line, sheet.segment) + (embed ? passOn(location.search) : "")} title={sheet.title} allow="clipboard-write" style={scaled} />
             </div>
           </div>
         )}
       </Presence>
-      <Presence show={picking !== null} dur="base">
+      <Presence show={picking !== null} dur="base" onExited={exited}>
         {picking !== null && (
           <div className="pal-remote-sheet" style={{ "--pal-sheet-x": `${picking}px` } as CSSProperties}>
             <div className="pal-remote-sheet__scrim" onClick={close} aria-hidden />
-            <div className="pal-remote-sheet__card" role="dialog" aria-label="Items shown here" data-sized style={{ "--pal-sheet-h": `${pickerHeight(all.length)}px` } as CSSProperties}>
-              <ItemPicker all={all} hidden={hidden} onFlip={pick} />
+            <div ref={picker.ref} className="pal-remote-sheet__card" role="dialog" aria-label="Items shown here" data-sized style={{ "--pal-sheet-h": `${pickerHeight(all.length, touch)}px` } as CSSProperties}>
+              <ItemPicker all={all} hidden={hidden} onFlip={pick} touch={touch} />
             </div>
           </div>
         )}

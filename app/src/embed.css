@@ -9,8 +9,12 @@ html[data-embed] .pal-remote { inset: 0; height: 100%; padding: 0; }
 
 html[data-embed="panel"] .pal-remote__main { padding: 0; align-items: stretch; }
 html[data-embed="panel"] .pal-remote__main > .pal-panel { width: 100%; height: 100%; border: 0; border-radius: var(--pal-radius-panel); box-shadow: none; background: var(--pal-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
-html[data-embed="panel"] .pal-remote__main .pal-panel { --pal-footer-room: var(--pal-footer-h); }
-html[data-embed="panel"] .pal-remote__main .pal-panel__footer { padding-bottom: 0; }
+html[data-embed="panel"] .pal-remote__main .pal-panel { --pal-footer-room: calc(var(--pal-footer-h) + var(--pal-safe-b)); }
+html[data-embed="panel"] .pal-remote__main .pal-panel__footer { padding-bottom: var(--pal-safe-b); }
+/* On a phone the host shows it as a sheet (embed.ts): the grip a finger pulls it down by, in the panel's own colour. */
+html[data-embed="panel"][data-sheet] .pal-remote__main { flex-direction: column; background: var(--pal-bg); }
+html[data-embed="panel"][data-sheet] .pal-remote__main::before { content: ""; flex: none; align-self: center; width: 36px; height: 4px; margin: 8px 0 4px; border-radius: 2px; background: var(--pal-line-strong); }
+html[data-embed="panel"][data-sheet] .pal-remote__main > .pal-panel { flex: 1; min-height: 0; height: auto; border-radius: 0; }
 html[data-embed][data-transparent] .pal-remote__main > .pal-panel { background: transparent; }
 
 /* A quiet strip inside someone else's page: 26px (embed-shell.ts STRIP_H, which <pal-bar> takes as its height), the items smaller and muted until hovered. */
@@ -19,8 +23,8 @@ html[data-embed="bar"] .pal-remote__strip.g-bar { mask-image: none; }
 html[data-embed="bar"] .pal-remote__items.g-mb { background: none; padding: 0 var(--pal-space-1); }
 html[data-embed="bar"] .pal-remote__item { height: 22px; padding: 0 6px; zoom: 0.85; opacity: 0.78; transition: background var(--pal-dur-fast) var(--pal-ease), opacity var(--pal-dur-fast) var(--pal-ease); }
 html[data-embed="bar"] .pal-remote__item:hover, html[data-embed="bar"] .pal-remote__item[data-open] { opacity: 1; }
-html[data-embed="bar"] .pal-remote-sheet__scrim { background: transparent; animation: none; }
-html[data-embed="bar"] .pal-remote-sheet__card {
+html[data-embed="bar"] .pal-remote:not([data-full]) .pal-remote-sheet__scrim { background: transparent; animation: none; }
+html[data-embed="bar"] .pal-remote:not([data-full]) .pal-remote-sheet__card {
   top: 30px;
   right: auto;
   bottom: auto;
@@ -34,8 +38,25 @@ html[data-embed="bar"] .pal-remote-sheet__card {
   transform-origin: 50% 0;
   animation: pal-drop var(--pal-dur-base) var(--pal-ease);
 }
-html[data-embed="bar"] .pal-remote-sheet__card::before { display: none; }
-html[data-embed="bar"] [data-exiting] > .pal-remote-sheet__card { transform: none; opacity: 0; transition: opacity var(--pal-dur-fast) var(--pal-ease-in); }
+html[data-embed="bar"] .pal-remote:not([data-full]) .pal-remote-sheet__card::before { display: none; }
+html[data-embed="bar"] .pal-remote:not([data-full]) [data-exiting] > .pal-remote-sheet__card { transform: none; opacity: 0; transition: opacity var(--pal-dur-fast) var(--pal-ease-in); }
+
+/* A finger: the strip a little taller, its items as tall as it, pal's own button first (embed-shell.ts TOUCH_STRIP_H). */
+@media (pointer: coarse) {
+  html[data-embed="bar"] .pal-remote__top { height: 34px; }
+  html[data-embed="bar"] .pal-remote__strip.g-bar { mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  html[data-embed="bar"] .pal-remote__items.g-mb { padding: 0 var(--pal-space-3) 0 0; }
+  html[data-embed="bar"] .pal-remote__item { height: 100%; padding: 0 9px; zoom: 1; opacity: 0.9; }
+  html[data-embed="bar"] .pal-remote__side { height: 100%; }
+}
+.pal-remote__opener { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 100%; padding: 0; border: 0; border-radius: var(--pal-radius-control); background: transparent; color: var(--pal-fg-muted); cursor: pointer; }
+.pal-remote__opener:active { background: var(--pal-selection); }
+.pal-remote__opener svg { width: 20px; height: 20px; fill: currentColor; }
+.pal-remote__mark { fill: var(--pal-accent); }
+
+/* On a phone the frame is the screen under the strip while a popover is open: the sheet of remote.css, which the strip stays above. */
+html[data-embed="bar"] .pal-remote[data-full] .pal-remote-sheet { top: 34px; }
+html[data-embed="bar"] .pal-remote[data-full] .pal-remote-sheet__card { max-height: calc(100% - 6px); }
 
 /* The strip's item picker (embed-picker.tsx), opened by a right-click on the strip. */
 .pal-embed-picker { list-style: none; margin: 0; padding: 8px 0; height: 100%; overflow: auto; box-sizing: border-box; }
@@ -44,5 +65,8 @@ html[data-embed="bar"] [data-exiting] > .pal-remote-sheet__card { transform: non
 .pal-embed-picker__row input { margin: 0; accent-color: var(--pal-accent); }
 .pal-embed-picker__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pal-embed-picker__key { flex: none; color: var(--pal-fg-muted); font-size: 11px; }
+.pal-embed-picker[data-touch] .pal-embed-picker__row { height: 48px; gap: var(--pal-space-3); padding: 0 var(--pal-space-4); font-size: 16px; }
+.pal-embed-picker[data-touch] .pal-embed-picker__row input { width: 20px; height: 20px; }
+.pal-embed-picker[data-touch] .pal-embed-picker__key { font-size: 13px; }
 .pal-embed-picker__none { margin: 0; padding: var(--pal-space-3); color: var(--pal-fg-muted); font-size: 13px; }
 html[data-embed="bar"]:not([data-remote="offline"]) .pal-remote__link { display: none; }

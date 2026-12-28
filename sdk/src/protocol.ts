@@ -276,7 +276,14 @@ type NodeBase = {
    * gone from the next tree drop out of the marks. Unique per view.
    */
   mark?: string;
+  /** In a `View.touch` tree, on a stack: what swiping it to the `right` or the `left` runs, drawn under it as the finger moves it. */
+  swipe?: { right?: Swipe; left?: Swipe };
+  /** In a `View.touch` tree: the action a long press runs, which should move the view's cursor to this node's row; the actions panel then opens under that action's title. */
+  hold?: string;
 };
+
+/** One side of `NodeBase.swipe`: the action it runs, what is said under the node (`title`, a glyph of the symbols font) and on which colour. */
+export type Swipe = { action: string; title: string; glyph?: string; color?: TagColor };
 
 /** Spacing in steps of the 4 px grid (`--pal-space-1..6`); 0 is none. */
 export type Space = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -305,9 +312,11 @@ export type ViewNode =
    * arithmetic, whatever the panel's width; `width` and `height` (px)
    * make it a box of that size. A weighted or sized stack clips what
    * does not fit (a label in a cell), as a `tile` does. A treemap is a
-   * `height` board of `flex` strips of `flex` boxes.
+   * `height` board of `flex` strips of `flex` boxes. `scroll`, on a row:
+   * wider than its room it scrolls sideways instead of shrinking (a strip
+   * of chips under a finger).
    */
-  | (NodeBase & { type: "stack"; direction?: "row" | "column"; gap?: Space; padding?: Space; align?: "start" | "center" | "end" | "stretch"; justify?: "start" | "center" | "end" | "between"; grow?: boolean; flex?: number; width?: number; height?: number; minHeight?: number; surface?: "sunken" | "elevated" | HexColor; radius?: boolean; children: ViewNode[] })
+  | (NodeBase & { type: "stack"; direction?: "row" | "column"; gap?: Space; padding?: Space; align?: "start" | "center" | "end" | "stretch"; justify?: "start" | "center" | "end" | "between"; grow?: boolean; flex?: number; width?: number; height?: number; minHeight?: number; surface?: "sunken" | "elevated" | HexColor; radius?: boolean; scroll?: true; children: ViewNode[] })
   /**
    * One run of text. `style`: `title` (15 px semibold), `body` (13 px),
    * `muted` (13 px, muted colour), `mono` (12 px mono), `number` (tabular
@@ -317,8 +326,10 @@ export type ViewNode =
    * the tag palette plus `accent`, `success`, `destructive`, `muted`, `faint`.
    * `width` fixes the run's width in px (a column of labels that line up),
    * `minWidth` only its least; `align` places the text inside that width.
+   * `lines` ends the text with an ellipsis after so many, whatever its
+   * room is, and in a row takes the free space.
    */
-  | (NodeBase & { type: "text"; value: string; style?: "title" | "headline" | "body" | "muted" | "mono" | "number" | "glyph"; weight?: "regular" | "medium" | "semibold"; size?: "xs" | "sm" | "md" | "lg" | "xl"; color?: TagColor | "accent" | "success" | "destructive" | "muted" | "faint"; width?: number; minWidth?: number; align?: "start" | "center" | "end" })
+  | (NodeBase & { type: "text"; value: string; style?: "title" | "headline" | "body" | "muted" | "mono" | "number" | "glyph"; weight?: "regular" | "medium" | "semibold"; size?: "xs" | "sm" | "md" | "lg" | "xl"; color?: TagColor | "accent" | "success" | "destructive" | "muted" | "faint"; width?: number; minWidth?: number; align?: "start" | "center" | "end"; lines?: number })
   /** An `icon://` url or a `data:image/...` the extension produced (an SVG it drew); anything else is not shown. Sized in px. `dot` is a small filled circle on the bottom-right corner in that colour, ringed by the panel: an avatar's presence (green active, grey away, red do not disturb). */
   | (NodeBase & { type: "image"; src: string; width?: number; height?: number; mask?: "circle" | "rounded"; alt?: string; dot?: TagColor })
   /**
@@ -397,7 +408,23 @@ export type ViewNode =
  * at the end (a chat whose newest message is last); scrolled up, it is
  * left alone. An app before it opens the level at the top.
  */
-export type View = { tree: ViewNode; actions: Action[]; title?: string; id?: string; keys?: "actions"; input?: ViewInput; follow?: true };
+export type View = { tree: ViewNode; actions: Action[]; title?: string; id?: string; keys?: "actions"; input?: ViewInput; follow?: true; touch?: ViewTouch };
+
+/**
+ * The view as a touch screen draws it (pal in a phone's browser, or inside
+ * another site there), where a finger has no keys, no hover and no cursor:
+ * `tree` in place of `View.tree`, laid out to whatever width the screen has
+ * (`flex` and `lines` rather than px widths), its rows 44 px or taller, a
+ * tap running what Enter would. `actions` are the ones only this tree's
+ * nodes run (never listed, no shortcut needed). `bar` names up to three
+ * actions, the view's or these, drawn as buttons along the bottom (`glyph`,
+ * one of the symbols font before the title) in place of the footer; without it
+ * there is no footer, and the title row has a "…" that opens the actions. A view without `touch` is
+ * drawn as it is, scaled to the screen, with larger targets. A push of a
+ * tree alone (`{ tree }`) brings its own `touch`, or the view has none. An
+ * app before it ignores the field.
+ */
+export type ViewTouch = { tree: ViewNode; actions?: Action[]; bar?: { action: string; glyph?: string }[] };
 
 /**
  * A line of text the view asks for (`View.input`): while it is set the
@@ -437,7 +464,7 @@ export type ViewShown = ViewTarget & { id: string; compact?: true };
  * while no such level is open; `id` narrows it to the level whose
  * `View.id` matches.
  */
-export type ViewUpdate = ViewTarget & { id?: string; spec: View | { tree: ViewNode } };
+export type ViewUpdate = ViewTarget & { id?: string; spec: View | { tree: ViewNode; touch?: ViewTouch } };
 /**
  * `core/view.post` (host to core) and `pal://view` (core to page): a
  * message for the page of the open level's `surface` node, as the kit

@@ -6,6 +6,9 @@
 - **A site asks before it shows pal**: the first time a page with the tag opens, Settings › General › Remote lists it with Allow and Deny, instead of you copying its address in.
 - **pal takes on the site's look**: a page sets pal's theme tokens (`--pal-accent`, `--pal-bg`, `--pal-font-ui`, the radii…) in its own CSS, light and dark, and pal's bar and panel on it match and follow the page's theme flips; `pal.theme({...})` does it from code.
 - **Which bar items show on a site**: a right-click on the bar there picks them for that device; each allowed site also has its own default in Settings.
+- **pal on a phone, inside your web apps**: a pal button at the left of the bar opens the panel; popovers and the panel are full-width sheets you pull down, tap beside or go back from; long press a row for its actions. Text and rows are sized for a finger.
+- **Wisp's popover by touch**: swipe right for To do, left for Read or Done, with Undo; tap to read and answer, tap a message to react or reply.
+- **Extensions can draw a view for touch** (`View.touch`): its own tree, swipes, long press and bottom buttons.
 - **Extensions trust the certificates your system trusts**: a service behind your own or your company's certificate authority (an `https://` address on your home network) no longer fails with "unable to get local issuer certificate".
 
 ## 0.18.11 · 2026-11-16

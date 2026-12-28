@@ -10,7 +10,10 @@ import type { Item } from "./ui/types";
 import { POPOVER_MAX_H, popoverHeight } from "./ui/popover-size";
 import { installMissing, missingInfo, opened } from "./store";
 import { isRemote } from "./remote";
-import { sheetKey, sheetLine, sheetSegment, toParent } from "./sheet";
+import { applyHostLook } from "./theme";
+import { touchFirst } from "./ui/touch";
+import { pullDown } from "../../web/src/pull";
+import { isSheetMessage, sheetKey, sheetLine, sheetSegment, toParent } from "./sheet";
 import { handOver, tellPick } from "./embed";
 import type { FromPal } from "../../web/src/protocol";
 
@@ -19,6 +22,11 @@ const sheet = isRemote() ? sheetKey(location.search) : null;
 
 /** What the sheet tells the page around it for its host, when that page is an embed (embed.ts). */
 const toEmbed = (m: FromPal) => toParent({ pal: "sheet", embed: m });
+
+/** Under a finger: rows take a long press, views their touch tree, and the sheet may be as tall as the screen (the page around it stops it there). */
+const touch = touchFirst();
+const SHEET_MAX_H = 2000;
+const onLayers = sheet !== null ? (layers: number) => toParent({ pal: "sheet", layers }) : undefined;
 
 const hide = () => {
   if (sheet !== null) toParent({ pal: "sheet", hide: true });
@@ -151,7 +159,7 @@ export default function BarPage() {
     const measure = () => {
       raf = 0;
       // The chrome as drawn (popover-size.ts `chromeOf`): the sidebar hides its field while peeking, a design sizes its rows and footer its own way.
-      const height = popoverHeight(el, undefined, MAX_HEIGHT);
+      const height = popoverHeight(el, undefined, touch && sheet !== null ? SHEET_MAX_H : MAX_HEIGHT, touch);
       if (sheet !== null) return toParent({ pal: "sheet", size: height });
       const sized = invoke("bar_size", { height });
       // A fresh item drawn: once the webview has the new height laid out (a frame or two after the window took it) and two more frames have painted it (WebKit's layer lags the window's size by one), the popover is told to show.
@@ -177,7 +185,15 @@ export default function BarPage() {
     handOver(toEmbed, location.search);
     const fwd = (event: "pal://hud" | "pal://large") => listen(event, (e) => toParent({ pal: "sheet", event, payload: e.payload }));
     const uns = [fwd("pal://hud"), fwd("pal://large")];
-    return () => { for (const un of uns) un.then((f) => f()); };
+    const heard = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.origin !== location.origin || !isSheetMessage(e.data)) return;
+      if ("back" in e.data) launcher.current?.back();
+      else if ("look" in e.data) applyHostLook(e.data.look);
+    };
+    window.addEventListener("message", heard);
+    toParent({ pal: "sheet", ask: "look" });
+    const unpull = touch ? pullDown(document.documentElement, { onPull: (pull) => toParent({ pal: "sheet", pull }), onDone: (pulled) => toParent({ pal: "sheet", pulled }) }) : undefined;
+    return () => { window.removeEventListener("message", heard); unpull?.(); for (const un of uns) un.then((f) => f()); };
   }, []);
 
   // Live views in the popover: the same push, trigger and on-top report as the panel's (views.rs marks them `compact`).
@@ -207,7 +223,7 @@ export default function BarPage() {
 
   return (
     <div ref={page} className="pal-bar-page" data-refreshing={refreshing || undefined} data-urgent={show?.urgent || undefined} data-sidebar={sidebar || undefined} data-peek={sidebar && show && !show.engaged ? "" : undefined} title={show?.tooltip} onMouseDownCapture={engage}>
-      <Launcher ref={launcher} sources={core.sources} search={core.search} detail={core.detail} view={core.view} version={core.version} mark={mark} start={menuLevel("pal/none", "pal", [])} onHide={hide} onPick={pick} onRefresh={refresh} onViewOpen={viewOpen} surface={surface} ordinals={sidebar} missing={missingInfo} onInstallMissing={installMissing} onOpened={opened} />
+      <Launcher ref={launcher} touch={touch} onLayers={onLayers} sources={core.sources} search={core.search} detail={core.detail} view={core.view} version={core.version} mark={mark} start={menuLevel("pal/none", "pal", [])} onHide={hide} onPick={pick} onRefresh={refresh} onViewOpen={viewOpen} surface={surface} ordinals={sidebar} missing={missingInfo} onInstallMissing={installMissing} onOpened={opened} />
     </div>
   );
 }

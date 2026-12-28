@@ -6,6 +6,8 @@
  * windows never carry it.
  */
 
+/* What the screen's edge covers at the bottom; a host page tells its frames (embed-shell.ts), which read 0 themselves. */
+html[data-shell] { --pal-safe-b: env(safe-area-inset-bottom, 0px); }
 html[data-shell], html[data-shell] body { background: var(--pal-bg); color-scheme: var(--pal-scheme); -webkit-tap-highlight-color: transparent; }
 html[data-shell="remote"] body { overflow: hidden; }
 /* A phone drawn at a popover's width (remote.ts `fitViewport`) rounds its viewport a pixel past the page: nothing scrolls sideways for it. */
@@ -43,8 +45,8 @@ html[data-remote="offline"] .pal-remote__link { opacity: 1; transform: none; ani
 
 .pal-remote__main { flex: 1; min-height: 0; display: flex; justify-content: center; }
 .pal-remote__main > .pal-panel { width: 100%; height: 100%; border-radius: 0; box-shadow: none; border-top: 1px solid var(--pal-line); background: var(--pal-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.pal-remote__main .pal-panel__footer { padding-bottom: env(safe-area-inset-bottom); }
-.pal-remote__main .pal-panel { --pal-footer-room: calc(var(--pal-footer-h) + env(safe-area-inset-bottom)); }
+.pal-remote__main .pal-panel__footer { padding-bottom: var(--pal-safe-b); }
+.pal-remote__main .pal-panel { --pal-footer-room: calc(var(--pal-footer-h) + var(--pal-safe-b)); }
 
 /* A desk or a tablet: the strip is the menu bar, the panel floats under it as on the machine. */
 @media (min-width: 760px) and (min-height: 560px) {
@@ -61,15 +63,29 @@ html[data-remote="offline"] .pal-remote__link { opacity: 1; transform: none; ani
 
 /* ---- Touch: bigger targets, no key caps, the actions as a bottom sheet -------- */
 @media (pointer: coarse) {
-  html[data-shell] { --pal-row-h: 48px; --pal-control-h: 44px; --pal-search-h: 56px; }
+  html[data-shell] { --pal-row-h: 48px; --pal-control-h: 44px; --pal-search-h: 56px; --pal-footer-h: 44px; }
+  html[data-shell] .pal-footer__hint { padding: 0 var(--pal-space-3); font-size: 14px; }
   html[data-shell] .pal-kbd, html[data-shell] .pal-row__hints, html[data-shell] .pal-glance__key { display: none; }
   /* A view's key hints (`keyHint`: keycaps, then a muted caption): the caption goes with its keys, and a line of nothing else with it. */
   html[data-shell] .pal-kbd + .pal-view__text[data-style="muted"],
   html[data-shell] .pal-view__stack[data-direction="row"]:has(> .pal-kbd):not(:has(> :not(.pal-kbd, .pal-view__spacer, .pal-view__text[data-style="muted"]))) { display: none; }
   html[data-shell] .pal-row { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   html[data-shell] .pal-search__input { font-size: max(16px, var(--pal-text-xl)); }
-  html[data-shell] .pal-footer__hint:first-child:not(:only-child) { display: none; }
-  html[data-shell] .pal-actions__search { font-size: 16px; }
+  html[data-shell] .pal-footer__hints:not([data-keep]) > .pal-footer__hint:first-child:not(:only-child) { display: none; }
+  html[data-shell] .pal-actions__search { display: none; }
+  html[data-shell] .pal-search__back { min-height: 44px; }
+  html[data-shell] .pal-search__back .pal-search__chevron { width: 24px; font-size: 26px; text-align: center; }
+  html[data-shell] .pal-search__back:has(+ .pal-search__title) .pal-search__crumb { display: none; }
+  html[data-shell] .pal-search__title { flex: 1; font-size: 17px; }
+
+  /* A view under a finger: a tree of its own is laid out for it, a desk's is drawn down to the screen (View.tsx `useFit`) with rows of 40px and targets that reach past what they draw. */
+  html[data-shell] .pal-view { -webkit-touch-callout: none; }
+  html[data-shell] .pal-view[data-touch="scaled"] > .pal-view__stack { zoom: var(--pal-view-zoom, 1); }
+  html[data-shell] .pal-view .pal-view__stack[data-action]:hover, html[data-shell] .pal-view .pal-view__tile[data-action]:hover { filter: none; }
+  html[data-shell] .pal-view .pal-view__stack[data-action]:active, html[data-shell] .pal-view .pal-view__tile[data-action]:active { filter: brightness(0.92); }
+  html[data-shell] .pal-view[data-touch="scaled"] .pal-view__text[data-action], html[data-shell] .pal-view[data-touch="scaled"] .pal-view__tile[data-action], html[data-shell] .pal-view[data-touch="scaled"] .pal-view__switch[data-action] { position: relative; }
+  html[data-shell] .pal-view[data-touch="scaled"] .pal-view__text[data-action]::after, html[data-shell] .pal-view[data-touch="scaled"] .pal-view__tile[data-action]::after, html[data-shell] .pal-view[data-touch="scaled"] .pal-view__switch[data-action]::after { content: ""; position: absolute; inset: -8px -4px; }
+  html[data-shell] .pal-view__slider[data-action]::before { inset: -14px -10px; }
 
   html[data-shell] .pal-scrim { inset: 0; bottom: 0; }
   html[data-shell] .pal-panel { --pal-actions-cols: 1; }
@@ -79,7 +95,7 @@ html[data-remote="offline"] .pal-remote__link { opacity: 1; transform: none; ani
     bottom: 0;
     width: auto;
     max-height: 72%;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--pal-safe-b);
     border-radius: var(--pal-radius-panel) var(--pal-radius-panel) 0 0;
     transform-origin: 50% 100%;
     animation: pal-sheet-up var(--pal-dur-slow) var(--pal-ease);
@@ -96,6 +112,38 @@ html[data-remote="offline"] .pal-remote__link { opacity: 1; transform: none; ani
 
 @keyframes pal-sheet-up { from { transform: translateY(100%); } }
 
+/* ---- Touch views ------------------------------------------------------------------ */
+/* A row of chips wider than its room, under a finger (`scroll`). */
+.pal-view__stack[data-scroll] { flex: none; margin: 0 calc(var(--pal-space-3) * -1); padding: 3px var(--pal-space-3); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.pal-view__stack[data-scroll]::-webkit-scrollbar { display: none; }
+.pal-view__stack[data-scroll] > * { flex-shrink: 0; }
+/* A row over what its swipe runs (`SwipeBed`): one side shows as the row moves off it, in full colour once letting go would run it. */
+.pal-view__swipe { position: relative; overflow: clip; border-radius: var(--pal-radius-tile); }
+.pal-view__swipe > .pal-view__stack { position: relative; touch-action: pan-y; }
+.pal-view__swipe > .pal-view__stack[data-swiping] { background: var(--pal-bg-elevated); }
+.pal-view__swipe-under { position: absolute; inset: 0; visibility: hidden; }
+.pal-view__swipe[data-side] > .pal-view__swipe-under { visibility: visible; }
+.pal-view__swipe-side { --side: var(--pal-accent); position: absolute; inset: 0; display: none; align-items: center; gap: var(--pal-space-2); padding: 0 var(--pal-space-5); background: color-mix(in oklab, var(--side) 22%, var(--pal-bg-elevated)); color: var(--pal-fg); font-size: 14px; transition: background var(--pal-dur-fast) var(--pal-ease); }
+.pal-view__swipe[data-side="right"] .pal-view__swipe-side[data-for="right"], .pal-view__swipe[data-side="left"] .pal-view__swipe-side[data-for="left"] { display: flex; }
+.pal-view__swipe-side[data-for="left"] { flex-direction: row-reverse; }
+.pal-view__swipe-side i { font: normal 18px/1 var(--pal-font-symbols); transition: transform var(--pal-dur-base) var(--pal-ease); }
+.pal-view__swipe-side b { font-weight: var(--pal-weight-semibold, 600); }
+.pal-view__swipe[data-armed] .pal-view__swipe-side { background: color-mix(in oklab, var(--side) 62%, var(--pal-bg-elevated)); }
+.pal-view__swipe[data-armed] .pal-view__swipe-side i { transform: scale(1.2); }
+.pal-view__swipe-side[data-color="grey"] { --side: var(--pal-tag-grey); }
+.pal-view__swipe-side[data-color="blue"] { --side: var(--pal-tag-blue); }
+.pal-view__swipe-side[data-color="green"] { --side: var(--pal-tag-green); }
+.pal-view__swipe-side[data-color="amber"] { --side: var(--pal-tag-amber); }
+.pal-view__swipe-side[data-color="red"] { --side: var(--pal-tag-red); }
+.pal-view__swipe-side[data-color="violet"] { --side: var(--pal-tag-violet); }
+.pal-view__swipe-side[data-color="pink"] { --side: var(--pal-tag-pink); }
+.pal-view__swipe-side[data-color="teal"] { --side: var(--pal-tag-teal); }
+/* A touch view's footer: its actions as buttons (`ViewTouch.bar`). */
+.pal-touchbar { display: flex; gap: var(--pal-space-2); padding: var(--pal-space-2) var(--pal-space-3) var(--pal-space-3); }
+.pal-touchbar__button { flex: 1 1 0; min-width: 0; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: var(--pal-space-2); padding: 0 var(--pal-space-3); border: 0; border-radius: 12px; background: color-mix(in oklab, var(--pal-fg) 8%, transparent); color: var(--pal-fg); font: inherit; font-size: 15px; font-weight: var(--pal-weight-medium); cursor: pointer; }
+.pal-touchbar__button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-touchbar__button:active { background: color-mix(in oklab, var(--pal-fg) 16%, transparent); }
+
 /* ---- A bar item's sheet --------------------------------------------------------- */
 .pal-remote-sheet { position: fixed; inset: 0; z-index: 10; }
 .pal-remote-sheet__scrim { position: absolute; inset: 0; background: var(--pal-scrim); animation: pal-fade var(--pal-dur-base) var(--pal-ease); }
@@ -104,18 +152,22 @@ html[data-remote="offline"] .pal-remote__link { opacity: 1; transform: none; ani
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(var(--pal-sheet-h, 240px) + 14px + env(safe-area-inset-bottom));
+  height: calc(var(--pal-sheet-h, 240px) + 20px + var(--pal-safe-b));
   max-height: calc(var(--pal-remote-vh, 100dvh) - env(safe-area-inset-top) - 48px);
-  padding: 14px 0 env(safe-area-inset-bottom);
+  padding: 20px 0 var(--pal-safe-b);
   overflow: hidden;
   border-radius: var(--pal-radius-panel) var(--pal-radius-panel) 0 0;
   background: var(--pal-bg-elevated);
   box-shadow: var(--pal-shadow-popover);
+  translate: 0 var(--pal-pull, 0px);
+  touch-action: none;
   animation: pal-sheet-up var(--pal-dur-slow) var(--pal-ease);
-  transition: height var(--pal-dur-slow) var(--pal-ease);
+  transition: height var(--pal-dur-slow) var(--pal-ease), translate var(--pal-dur-base) var(--pal-ease);
 }
+.pal-remote-sheet__scrim { opacity: var(--pal-pull-left, 1); transition: opacity var(--pal-dur-base) var(--pal-ease); }
+[data-pulling] > .pal-remote-sheet__card, [data-pulling] > .pal-remote-sheet__scrim { transition: none; }
 .pal-remote-sheet__card:not([data-sized]) { background: linear-gradient(90deg, transparent, var(--pal-selection), transparent) 0 0 / 50% 2px no-repeat, var(--pal-bg-elevated); animation: pal-sheet-up var(--pal-dur-slow) var(--pal-ease), pal-sheet-wait 1.1s linear infinite; }
-.pal-remote-sheet__card::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--pal-line-strong); z-index: 1; pointer-events: none; }
+.pal-remote-sheet__card::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--pal-line-strong); z-index: 1; pointer-events: none; }
 .pal-remote-sheet__frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: normal; }
 [data-exiting] > .pal-remote-sheet__scrim { opacity: 0; transition: opacity var(--pal-dur-base) var(--pal-ease-in); }
 [data-exiting] > .pal-remote-sheet__card { transform: translateY(100%); transition: transform var(--pal-dur-base) var(--pal-ease-in); }
@@ -143,5 +195,5 @@ html[data-remote="offline"] .pal-remote__link { opacity: 1; transform: none; ani
 html[data-shell="sheet"] .pal-bar-page .pal-panel { border-radius: 0; box-shadow: none; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* ---- The HUD and Large Type over the page --------------------------------------- */
-html[data-shell] .pal-hud-page { z-index: 20; padding-bottom: calc(var(--pal-space-6) + var(--pal-footer-h) + env(safe-area-inset-bottom)); }
-html[data-shell] .pal-large-page { z-index: 30; background: var(--pal-scrim); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: pal-fade var(--pal-dur-base) var(--pal-ease); padding: max(var(--pal-space-4), env(safe-area-inset-top)) var(--pal-space-4) max(var(--pal-space-4), env(safe-area-inset-bottom)); }
+html[data-shell] .pal-hud-page { z-index: 20; padding-bottom: calc(var(--pal-space-6) + var(--pal-footer-h) + var(--pal-safe-b)); }
+html[data-shell] .pal-large-page { z-index: 30; background: var(--pal-scrim); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: pal-fade var(--pal-dur-base) var(--pal-ease); padding: max(var(--pal-space-4), env(safe-area-inset-top)) var(--pal-space-4) max(var(--pal-space-4), var(--pal-safe-b)); }

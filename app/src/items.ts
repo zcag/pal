@@ -120,8 +120,10 @@ export const toAction = (a: Action): Action => ({ id: String(a.id), title: Strin
 export const toView = (v: ViewSpec): ViewSpec => ({
   tree: v.tree, actions: (v.actions ?? []).map(toAction), title: v.title, id: v.id, keys: v.keys,
   input: v.input && typeof v.input === "object" && typeof v.input.submit === "string" ? { value: v.input.value, placeholder: v.input.placeholder, submit: v.input.submit, cancel: v.input.cancel } : undefined,
-  follow: v.follow === true || undefined,
+  follow: v.follow === true || undefined, touch: toTouch(v.touch),
 });
+
+const toTouch = (t: ViewSpec["touch"]): ViewSpec["touch"] => (t && typeof t === "object" && t.tree ? { tree: t.tree, actions: (t.actions ?? []).map(toAction), bar: t.bar } : undefined);
 
 /** A wire field (`default`) as the Form component takes it (`value`); a kind the UI cannot draw is dropped by the host already. */
 type WireField = Omit<FormField, "value"> & { default?: string | boolean };

@@ -37,13 +37,15 @@ export type SearchProps = {
   /** Compact mode: the footer's primary action hint ("Open ↵") on the row's right side, since there is no footer; `onHint` runs it on a click. */
   hint?: { title: string; shortcut?: Shortcut };
   onHint?: () => void;
+  /** A touch view with no buttons along the bottom: a "…" that opens its actions. */
+  onMore?: () => void;
   /** Compact mode: the marked-rows count, where the footer would show it. */
   count?: number;
   /** The focused row's typed arguments, as fields after the query. */
   args?: SearchArgs;
 };
 
-export function Search({ value, onChange, placeholder = "Search…", inputRef, back, filter, listId, activeId, popup = "listbox", loading, readOnly, title, hint, onHint, count, args }: SearchProps) {
+export function Search({ value, onChange, placeholder = "Search…", inputRef, back, filter, listId, activeId, popup = "listbox", loading, readOnly, title, hint, onHint, onMore, count, args }: SearchProps) {
   return (
     <div className="pal-search" data-loading={loading || undefined} data-readonly={readOnly || undefined} aria-busy={loading || undefined}>
       {/* With no crumb (the root), the icon column over the rows holds a magnifier: the query still starts where the row titles do. */}
@@ -107,6 +109,7 @@ export function Search({ value, onChange, placeholder = "Search…", inputRef, b
           <span className="pal-search__chevron" aria-hidden>⌄</span>
         </label>
       )}
+      {onMore && <button type="button" className="pal-row__more" aria-label="Actions" onClick={onMore}>{"\u{f01d8}"}</button>}
       {!!count && <span className="pal-footer__count pal-search__count" aria-live="polite">{count} selected</span>}
       {hint && (
         <button type="button" className="pal-footer__hint pal-search__hint" onClick={onHint} onMouseDown={keepFocus} tabIndex={-1}>

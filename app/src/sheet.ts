@@ -1,4 +1,5 @@
 import type { FromPal } from "../../web/src/protocol";
+import type { HostLook } from "./theme";
 
 /**
  * A bar item's popover on a remote page is a sheet: a frame of `?bar&key=`
@@ -10,6 +11,15 @@ import type { FromPal } from "../../web/src/protocol";
 export type SheetMessage =
   | { pal: "sheet"; size: number }
   | { pal: "sheet"; hide: true }
+  /** The layers its Launcher has open (levels, the actions), and the page's answer to a phone's back: the top one closed. */
+  | { pal: "sheet"; layers: number }
+  | { pal: "sheet"; back: true }
+  /** The host page's look (theme.ts), which the sheet asks for once it listens. */
+  | { pal: "sheet"; ask: "look" }
+  | { pal: "sheet"; look: HostLook }
+  /** Pulled down by a finger that far, and let go (closed or not). */
+  | { pal: "sheet"; pull: number }
+  | { pal: "sheet"; pulled: boolean }
   | { pal: "sheet"; event: "pal://hud" | "pal://large"; payload: unknown }
   /** What an embed tells its host (embed.ts), from a sheet inside it. */
   | { pal: "sheet"; embed: FromPal };

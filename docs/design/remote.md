@@ -167,8 +167,10 @@ machine's hostname, never localhost), the token with Copy and Replace, and the s
   `views::is_compact`), as in the bar popover, and shows no detail pane
   beside the list (⌘I previews the row as a level). A phone narrower than
   a popover (420 px) lays the page out at 420 and draws it to fit, so a
-  view's fixed widths (`POPOVER_W`) fit; a sheet narrower than that (in an
-  embed) draws its popover scaled the same way.
+  view's fixed widths (`POPOVER_W`) fit.
+- A view with a `touch` tree (docs/extensions.md) is drawn from it on a
+  touch screen, at the screen's own width. Any other view is zoomed to fit
+  there and its clickable rows are 40 px at least.
 - A glance card opens its item's sheet (`bar_web_open` with the card's
   `line` for a line), not the popover on the machine.
 - Back is the browser's back (each level is a history entry).
@@ -247,6 +249,17 @@ for the bar's on/off and hidden items, a Settings section to pick them,
   keeps it in the host page's `localStorage`, which is per site by
   construction. Until a device picks, `[remote] embed_bar_hide` for the
   site applies, so a site's quiet default needs no host config.
+- *On a phone.* Popover and panel are sheets of the screen's width, laid
+  out at its real width. The strip is 34 px with a pal button first
+  (`opener`), since a phone has no shift P. A frame cannot see the host's
+  safe area, its keyboard or its back button, so the host element does
+  those: it sizes the frame to what the visual viewport shows, tells it the
+  bottom `inset`, and keeps one history entry per open layer
+  (`web/src/layers.ts`; the frames tell `layers`, back is the call `back`).
+  An entry copies the host's `history.state`, so its router sees the same
+  page. A finger pulling a sheet down is read in the frame it lands in, by
+  the screen's coordinates (`web/src/pull.ts`), and whoever holds that
+  frame moves it.
 - *Theme.* The host page's background, read through a 1×1 canvas so any
   CSS colour works (`oklch()` included), else its `color-scheme`, else the
   device's; watched with a MutationObserver on `<html>` and `<body>`. A

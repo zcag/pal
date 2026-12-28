@@ -13,8 +13,11 @@ const CONTENT = ".pal-list__inner, .pal-view > .pal-view__stack, .pal-show, .pal
 /** The search row and the footer as drawn: each design sizes them its own way, and a design may drop the footer while a row carries the keys. */
 export const chromeOf = (root: HTMLElement): number => (root.querySelector<HTMLElement>(".pal-panel__search")?.offsetHeight ?? 0) + (root.querySelector<HTMLElement>(".pal-panel__footer")?.offsetHeight ?? 0);
 
-export function popoverHeight(root: HTMLElement, chrome = chromeOf(root), max = POPOVER_MAX_H): number {
+export function popoverHeight(root: HTMLElement, chrome = chromeOf(root), max = POPOVER_MAX_H, touch = false): number {
   const inner = root.querySelector<HTMLElement>(CONTENT);
-  const content = inner ? inner.scrollHeight + 16 : 120;
+  // A page of the extension's own on a touch screen takes what room there is: the sheet stops at the screen.
+  if (touch && root.querySelector(".pal-view__surface")) return max;
+  const zoom = Number(getComputedStyle(inner?.parentElement ?? root).getPropertyValue("--pal-view-zoom")) || 1;
+  const content = inner ? inner.scrollHeight * zoom + 16 : 120;
   return Math.min(max, chrome + content);
 }

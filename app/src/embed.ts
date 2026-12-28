@@ -9,7 +9,8 @@ import { isToPal, type EmbedEvents, type FromPal, type ToPal } from "../../web/s
 import { device } from "./remote";
 import type { Item } from "./ui/types";
 
-export type Embed = { kind: "panel" | "bar"; palette?: string };
+/** `opener`: the strip has a button for the host's panel; `sheet`: the panel is a sheet on a phone, which a finger pulls down. */
+export type Embed = { kind: "panel" | "bar"; palette?: string; opener?: true; sheet?: true };
 
 /** The embed this page is, from its query; `null` when it is not one. */
 export function embedOf(search: string): Embed | null {
@@ -17,7 +18,7 @@ export function embedOf(search: string): Embed | null {
   const kind = p.get("embed");
   if (kind !== "panel" && kind !== "bar") return null;
   const palette = p.get("palette")?.trim();
-  return { kind, palette: palette && palette.includes("/") ? palette : undefined };
+  return { kind, palette: palette && palette.includes("/") ? palette : undefined, ...(p.has("opener") && { opener: true as const }), ...(p.has("sheet") && { sheet: true as const }) };
 }
 
 /** A theme the page was asked for (`?theme=`), over the configured one. */

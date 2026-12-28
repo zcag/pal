@@ -150,14 +150,15 @@ export type GradientLayer = { stops: HexColor[]; direction?: "right" | "down" | 
 export type Transition = { enter?: "fade" | "slide-up" | "slide-down" | "slide-left" | "slide-right" | "flip" | "pop"; exit?: "fade" | "none"; delay?: number; move?: true };
 
 /** `action`: a click runs that view action; `selected`: the accent ring of the keys' cursor; `mark`: the row id the node stands for, which the shell marks (cmd/shift click, shifted arrows) for `multi` actions. */
-type NodeBase = { key?: string; transition?: Transition; action?: string; selected?: true; mark?: string };
+type NodeBase = { key?: string; transition?: Transition; action?: string; selected?: true; mark?: string; /** In a touch tree: what a swipe runs, and what a long press does before the actions open. */ swipe?: { right?: Swipe; left?: Swipe }; hold?: string };
+export type Swipe = { action: string; title: string; glyph?: string; color?: TagColor };
 
 /** Steps of the 4 px grid, `--pal-space-N`. */
 export type Space = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type ViewNode =
-  | (NodeBase & { type: "stack"; direction?: "row" | "column"; gap?: Space; padding?: Space; align?: "start" | "center" | "end" | "stretch"; justify?: "start" | "center" | "end" | "between"; grow?: boolean; flex?: number; width?: number; height?: number; minHeight?: number; surface?: "sunken" | "elevated" | HexColor; radius?: boolean; children: ViewNode[] })
-  | (NodeBase & { type: "text"; value: string; style?: "title" | "body" | "muted" | "mono" | "number" | "glyph"; weight?: "regular" | "medium" | "semibold"; size?: "xs" | "sm" | "md" | "lg" | "xl"; color?: TagColor | "accent" | "success" | "destructive" | "muted" | "faint"; width?: number; minWidth?: number; align?: "start" | "center" | "end" })
+  | (NodeBase & { type: "stack"; direction?: "row" | "column"; gap?: Space; padding?: Space; align?: "start" | "center" | "end" | "stretch"; justify?: "start" | "center" | "end" | "between"; grow?: boolean; flex?: number; width?: number; height?: number; minHeight?: number; surface?: "sunken" | "elevated" | HexColor; radius?: boolean; scroll?: true; children: ViewNode[] })
+  | (NodeBase & { type: "text"; value: string; style?: "title" | "body" | "muted" | "mono" | "number" | "glyph"; weight?: "regular" | "medium" | "semibold"; size?: "xs" | "sm" | "md" | "lg" | "xl"; color?: TagColor | "accent" | "success" | "destructive" | "muted" | "faint"; width?: number; minWidth?: number; align?: "start" | "center" | "end"; lines?: number })
   | (NodeBase & { type: "image"; src: string; width?: number; height?: number; mask?: IconMask; alt?: string; dot?: TagColor })
   | (NodeBase & { type: "tile"; width: number; height: number; text?: string; sub?: string; color?: TagColor | "neutral" | "accent" | HexColor; fill?: "solid" | "soft" | "outline" })
   | (NodeBase & { type: "gradient"; width: number; height: number; layers: GradientLayer[]; fill?: HexColor; marker?: { x: number; y: number } })
@@ -175,4 +176,7 @@ export type ViewNode =
 export type ViewInput = { value?: string; placeholder?: string; submit: string; cancel?: string };
 
 /** A view level: the tree, its actions (first is Enter), an optional title over the tree; `keys: "actions"` maps bare keys to actions; `input` asks for a line of text. */
-export type ViewSpec = { tree: ViewNode; actions: Action[]; title?: string; id?: string; keys?: "actions"; input?: ViewInput; follow?: true };
+export type ViewSpec = { tree: ViewNode; actions: Action[]; title?: string; id?: string; keys?: "actions"; input?: ViewInput; follow?: true; touch?: ViewTouch };
+
+/** The view as a touch screen draws it: its own tree, the actions only its nodes run, and the ones along the bottom in place of the footer. */
+export type ViewTouch = { tree: ViewNode; actions?: Action[]; bar?: { action: string; glyph?: string }[] };

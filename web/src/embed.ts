@@ -14,8 +14,10 @@
  * The page's own `--pal-<token>` custom properties, or `pal.theme({...})`,
  * restyle pal to match it (docs/embed.md, "Match your site").
  */
-import { define, type FontFace, type PalBar, type PalEvent, type PalPanel } from "./index.js";
+import { define, shown, type FontFace, type PalBar, type PalEvent, type PalPanel } from "./index.js";
 import { matches, parseKeys } from "./keys.js";
+import { hostLayers } from "./layers.js";
+import type { Pull } from "./pull.js";
 import { TOKENS } from "./tokens.js";
 
 export type PalApi = {
@@ -142,9 +144,25 @@ const OVERLAY_CSS = `
 .scrim { position: fixed; inset: 0; z-index: 2147483600; background: rgb(0 0 0 / 0.3); animation: pal-fade 120ms ease-out; }
 .dialog { position: fixed; z-index: 2147483601; top: max(10vh, 16px); left: 50%; translate: -50% 0; width: min(720px, calc(100vw - 32px)); height: min(480px, calc(100dvh - max(10vh, 16px) - 16px)); border-radius: var(--pal-radius-panel, 12px); overflow: hidden; box-shadow: 0 20px 60px rgb(0 0 0 / 0.35); animation: pal-drop 140ms ease-out; }
 pal-panel { height: 100%; }
+.phone.scrim { top: var(--top, 0px); opacity: var(--open, 1); transition: opacity 200ms ease-out; }
+.phone.dialog { translate: none; top: calc(var(--top, 0px) + 6px); left: 0; right: 0; bottom: var(--under, 0px); width: auto; height: auto; border-radius: max(var(--pal-radius-panel, 14px), 14px) max(var(--pal-radius-panel, 14px), 14px) 0 0; box-shadow: 0 -8px 30px rgb(0 0 0 / 0.3); background: var(--back, transparent); transform: translateY(var(--pull, 0px)); transition: transform 220ms cubic-bezier(0.2, 0, 0, 1); animation: pal-up 240ms cubic-bezier(0.2, 0, 0, 1); }
+.phone.dialog[data-pulling] { transition: none; }
+.phone.dialog[data-closing] { transform: translateY(105%); }
+@keyframes pal-up { from { transform: translateY(100%); } }
 @keyframes pal-fade { from { opacity: 0; } }
 @keyframes pal-drop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
 `;
+
+const HUD_CSS = `
+:host { all: initial; }
+div { position: fixed; z-index: 2147483602; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; box-sizing: border-box; max-width: calc(100vw - 32px); padding: 9px 16px; border-radius: 999px; background: #26272b; color: #f2f2f3; font: 500 14px/1.3 var(--font, system-ui, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 24px rgb(0 0 0 / 0.35); pointer-events: none; animation: in 140ms ease-out; }
+@media (pointer: coarse) { div { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
+@keyframes in { from { opacity: 0; transform: translateY(6px); } }
+`;
+const HUD_MS = 1800;
+
+/** A phone: the main pointer a finger, the page too narrow for a floating dialog. pal's sheets are the whole width there. */
+const PHONE = "(pointer: coarse) and (max-width: 759px)";
 
 const BAR_CSS = "position: fixed; top: 0; left: 0; right: 0; box-sizing: content-box; border-top: env(safe-area-inset-top, 0px) solid transparent; z-index: 2147483500;";
 
@@ -198,13 +216,57 @@ function start(script: HTMLScriptElement | undefined, server: string): PalApi {
     if (!place) fit.observe(bar);
   };
 
+  const phone = matchMedia(PHONE);
+  const isOpen = () => !!overlay && !overlay.hidden && !leaving;
+  let scrim: HTMLElement | null = null, dialog: HTMLElement | null = null, leaving = 0;
+  const layers = hostLayers(() => (isOpen() ? (panel!.layers ? panel!.back() : close()) : bar?.back()));
+  const sync = () => layers.sync(phone.matches ? (isOpen() ? 1 + panel!.layers : (bar?.layers ?? 0)) : 0);
+
+  /** On a phone the panel is a sheet from under the strip to the keyboard. */
+  const lay = () => {
+    if (!overlay || !scrim || !dialog || !panel) return;
+    for (const el of [scrim, dialog]) el.classList.toggle("phone", phone.matches);
+    if (!phone.matches) return panel.inset(0);
+    const { bottom, inset } = shown();
+    overlay.style.setProperty("--top", `${bar?.isConnected && !place ? Math.max(0, bar.getBoundingClientRect().bottom) : 0}px`);
+    overlay.style.setProperty("--under", `${Math.max(0, window.innerHeight - bottom)}px`);
+    overlay.style.setProperty("--back", sent["--pal-bg"] ?? background() ?? "Canvas");
+    panel.inset(inset);
+  };
+  const pull: Pull = {
+    onPull(dy) {
+      dialog!.dataset.pulling = "";
+      overlay!.style.setProperty("--pull", `${dy}px`);
+      overlay!.style.setProperty("--open", String(Math.max(0, 1 - dy / dialog!.offsetHeight)));
+    },
+    onDone(gone) {
+      delete dialog!.dataset.pulling;
+      if (gone) return close();
+      overlay!.style.removeProperty("--pull");
+      overlay!.style.removeProperty("--open");
+    },
+  };
+
   const close = () => {
-    if (!overlay || overlay.hidden) return;
-    overlay.hidden = true;
+    if (!isOpen()) return;
+    if (phone.matches) {
+      dialog!.dataset.closing = "";
+      overlay!.style.setProperty("--open", "0");
+      leaving = window.setTimeout(closed, 220);
+      sync();
+    } else closed();
+  };
+  const closed = () => {
+    clearTimeout(leaving);
+    leaving = 0;
+    overlay!.hidden = true;
+    delete dialog!.dataset.closing;
+    for (const p of ["--pull", "--open"]) overlay!.style.removeProperty(p);
     panel?.reset();
     if (document.activeElement === overlay) (overlay as HTMLElement).blur();
     window.focus();
     if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus();
+    sync();
   };
 
   const open = (palette?: string) => {
@@ -215,31 +277,58 @@ function start(script: HTMLScriptElement | undefined, server: string): PalApi {
       const shadow = host.attachShadow({ mode: "open" });
       const style = document.createElement("style");
       style.textContent = OVERLAY_CSS;
-      const scrim = document.createElement("div");
+      scrim = document.createElement("div");
       scrim.className = "scrim";
       scrim.addEventListener("pointerdown", close);
-      const dialog = document.createElement("div");
+      dialog = document.createElement("div");
       dialog.className = "dialog";
       dialog.setAttribute("role", "dialog");
       dialog.setAttribute("aria-modal", "true");
       dialog.setAttribute("aria-label", "pal");
       panel = make<PalPanel>("pal-panel");
       panel.addEventListener("pal-dismiss", close);
+      panel.addEventListener("pal-layers", sync);
+      panel.pulled = pull;
+      if (phone.matches) panel.setAttribute("sheet", "");
       dialog.append(panel);
+      for (const t of [window, window.visualViewport]) t?.addEventListener("resize", lay);
+      phone.addEventListener("change", lay);
       shadow.append(style, scrim, dialog);
       overlay = host;
       host.hidden = true;
       host.style.setProperty("--pal-radius-panel", sent["--pal-radius-panel"] ?? "");
       document.body.append(host);
     }
+    if (leaving) closed();
     if (overlay.hidden) { before = document.activeElement; overlay.hidden = false; }
+    if (bar?.layers) bar.close();
+    lay();
     if (palette) panel!.open(palette);
-    panel!.focus();
+    // A finger gets the list first; the keyboard comes when the field is tapped.
+    if (!phone.matches) panel!.focus();
+    sync();
+  };
+
+  /** A popover's HUD line over the page (the panel shows its own): the frame it came from may be closing. */
+  let said: HTMLElement | null = null, saidFor = 0;
+  const hud = (text: string) => {
+    said?.remove();
+    clearTimeout(saidFor);
+    said = document.createElement("div");
+    said.setAttribute("data-pal", "");
+    const style = document.createElement("style"), line = document.createElement("div");
+    style.textContent = HUD_CSS;
+    line.textContent = text;
+    line.setAttribute("role", "status");
+    if (sent["--pal-font-ui"]) line.style.setProperty("--font", sent["--pal-font-ui"]);
+    said.attachShadow({ mode: "open" }).append(style, line);
+    document.body.append(said);
+    saidFor = window.setTimeout(() => said?.remove(), HUD_MS);
   };
 
   const api: PalApi = {
     ready: Promise.resolve(false),
-    toggle: () => (overlay && !overlay.hidden ? close() : open()),
+    toggle: () => (isOpen() ? close() : open()),
     open,
     close,
     bar: (on) => { if (noBar) return; const next = on ?? !barOn; store.set("pal:bar", next ? null : false); showBar(next); },
@@ -266,12 +355,16 @@ function start(script: HTMLScriptElement | undefined, server: string): PalApi {
     bar = make<PalBar>("pal-bar");
     if (hidden.length) bar.setAttribute("hide", hidden.join(","));
     bar.addEventListener("pal-bar-hide", (e) => store.set("pal:bar-hide", e.detail.keys));
+    bar.setAttribute("opener", "");
+    bar.addEventListener("pal-toggle", api.toggle);
+    bar.addEventListener("pal-layers", () => { if (bar!.layers && isOpen()) close(); sync(); });
+    bar.addEventListener("pal-hud", (e) => { if (!e.defaultPrevented && !e.detail.large) hud(e.detail.text); });
     showBar(barOn);
 
     window.addEventListener("pal-open", (e) => { if (!e.defaultPrevented) window.open((e as PalEvent<"open">).detail.url, "_blank", "noopener"); });
     window.addEventListener("keydown", (e) => {
       if (e.defaultPrevented || e.isComposing) return;
-      if (e.key === "Escape" && overlay && !overlay.hidden) { e.preventDefault(); return close(); }
+      if (e.key === "Escape" && isOpen()) { e.preventDefault(); return close(); }
       if (typing(e)) return;
       if (keys.panel && matches(keys.panel, e)) { e.preventDefault(); api.toggle(); }
       else if (keys.bar && matches(keys.bar, e)) { e.preventDefault(); api.bar(); }

@@ -71,9 +71,27 @@ export function checkView(v: unknown, where = "view"): View {
     if (inp.value !== undefined && typeof inp.value !== "string") throw new Error(`${where}: input.value must be a string`);
     if (inp.placeholder !== undefined && typeof inp.placeholder !== "string") throw new Error(`${where}: input.placeholder must be a string`);
   }
+  const clicked = checkTree(view.tree, ids, where, "tree");
+  for (const a of view.actions) if (a.hidden && !shortcutsOf(a).length && !clicked.has(a.id)) throw new Error(`${where}: action "${a.id}" is hidden and has no shortcut, and no node runs it on a click, so nothing could`);
+  if (view.touch !== undefined) {
+    const t = view.touch;
+    if (!t || typeof t !== "object" || !t.tree || typeof t.tree !== "object") throw new Error(`${where}: touch has no tree`);
+    const all = new Set([...ids, ...(t.actions !== undefined ? checkActions(t.actions, `${where} touch`) : [])]);
+    if (t.bar !== undefined && (!Array.isArray(t.bar) || t.bar.length > 3 || !t.bar.every((b) => b && all.has(b.action) && (b.glyph === undefined || typeof b.glyph === "string")))) throw new Error(`${where}: touch.bar must be up to three { action, glyph? } of the view's actions`);
+    checkTree(t.tree, all, where, "touch");
+  }
+  return view;
+}
+
+const isSwipe = (s: unknown, ids: Set<string>): boolean => {
+  const x = s as { action?: unknown; title?: unknown; glyph?: unknown; color?: unknown } | null;
+  return !!x && typeof x === "object" && typeof x.action === "string" && ids.has(x.action) && typeof x.title === "string" && (x.glyph === undefined || typeof x.glyph === "string") && (x.color === undefined || TAG_COLORS.has(String(x.color)));
+};
+
+/** One tree of a view, its nodes' actions among `ids`; answers the ids some node runs on a click: a hidden action reached this way needs no shortcut. */
+function checkTree(tree: ViewNode, ids: Set<string>, where: string, root: string): Set<string> {
   let count = 0, surfaces = 0;
   const moving = new Set<string>();
-  /** Action ids some node runs on a click: a hidden action reached this way needs no shortcut. */
   const clicked = new Set<string>();
   const marks = new Set<string>();
   const walk = (n: ViewNode, depth: number, path: string) => {
@@ -84,6 +102,8 @@ export function checkView(v: unknown, where = "view"): View {
       if (typeof n.action !== "string" || !ids.has(n.action)) throw new Error(`${where}: ${path} action "${String(n.action)}" is none of the view's actions`);
       clicked.add(n.action);
     }
+    if (n.hold !== undefined && (typeof n.hold !== "string" || !ids.has(n.hold))) throw new Error(`${where}: ${path} hold "${String(n.hold)}" is none of the view's actions`);
+    if (n.swipe !== undefined && (!n.swipe || typeof n.swipe !== "object" || n.type !== "stack" || ![n.swipe.left, n.swipe.right].every((x) => x === undefined || isSwipe(x, ids)))) throw new Error(`${where}: ${path} swipe must be a stack's { left?, right? }, each { action, title, glyph?, color? } with one of the view's actions`);
     if (n.selected !== undefined && n.selected !== true) throw new Error(`${where}: ${path} selected must be true`);
     if (n.mark !== undefined) {
       if (typeof n.mark !== "string" || !n.mark) throw new Error(`${where}: ${path} mark must be a row id`);
@@ -131,6 +151,7 @@ export function checkView(v: unknown, where = "view"): View {
     if (n.type === "text") {
       if (n.width !== undefined && !isPx(n.width)) throw new Error(`${where}: ${path} text width must be px`);
       if (n.minWidth !== undefined && !isPx(n.minWidth)) throw new Error(`${where}: ${path} text minWidth must be px`);
+      if (n.lines !== undefined && !(Number.isInteger(n.lines) && n.lines > 0)) throw new Error(`${where}: ${path} text lines must be a positive whole number`);
       if (n.align !== undefined && !ALIGNS.has(n.align)) throw new Error(`${where}: ${path} text has an unknown align "${n.align}"`);
     }
     if ((n.type === "progress" || n.type === "slider") && n.color !== undefined && !TAG_COLORS.has(n.color) && !(typeof n.color === "string" && HEX_COLOR.test(n.color))) throw new Error(`${where}: ${path} ${n.type} has an unknown color "${n.color}" (a tag colour or #hex)`);
@@ -157,9 +178,8 @@ export function checkView(v: unknown, where = "view"): View {
       });
     }
   };
-  walk(view.tree, 0, "tree");
-  for (const a of view.actions) if (a.hidden && !shortcutsOf(a).length && !clicked.has(a.id)) throw new Error(`${where}: action "${a.id}" is hidden and has no shortcut, and no node runs it on a click, so nothing could`);
-  return view;
+  walk(tree, 0, root);
+  return clicked;
 }
 
 /** Field kinds the UI draws; anything else is refused, since an undrawn field would submit nothing. */

@@ -7,6 +7,7 @@
  * the one-tag layer over them.
  */
 import { PARAMS, isFromPal, type EmbedEvents, type FontFace, type ToPal } from "./protocol.js";
+import type { Pull } from "./pull.js";
 
 export type { EmbedEvents, FontFace } from "./protocol.js";
 export type PalEvent<K extends keyof EmbedEvents> = CustomEvent<EmbedEvents[K]>;
@@ -30,6 +31,7 @@ abstract class PalFrame extends HTMLElement {
   #queue: ToPal[] = [];
   #tokens: { tokens: Record<string, string>; fonts?: FontFace[] } = { tokens: {} };
   #hello = 0;
+  #inset = 0;
 
   constructor() {
     super();
@@ -64,6 +66,9 @@ abstract class PalFrame extends HTMLElement {
     else this.#load();
   }
 
+  /** A finger pulling the panel down (`pull.ts`), for whoever holds the frame. */
+  pulled?: Pull;
+
   /** The frame focused, and the search field in it. */
   focus() { this.frame.focus(); this.#send({ pal: "embed", call: "focus" }); }
   /** Back to the start: the root, or the element's `palette`. */
@@ -74,9 +79,20 @@ abstract class PalFrame extends HTMLElement {
     if (this.#ready) this.#send({ pal: "embed", call: "tokens", ...this.#tokens });
   }
 
+  /** The frame's top layer closed, as a phone's back does (`layers`). */
+  back() { this.#send({ pal: "embed", call: "back" }); }
+  /** How many layers the frame has open (levels, the actions, a popover), told as `pal-layers` when it changes. */
+  layers = 0;
+  /** What the screen's edge covers of the frame's bottom (`safeBottom`). */
+  inset(bottom: number) {
+    if (bottom === this.#inset) return;
+    this.#inset = bottom;
+    if (this.#ready) this.#send({ pal: "embed", call: "inset", bottom });
+  }
+
   protected send(msg: ToPal) { this.#send(msg); }
   /** The page's own height for its content (`<pal-bar>` with a sheet open). */
-  protected resized(height: number, _strip?: number) { this.frame.style.height = `${height}px`; }
+  protected resized(height: number, _strip?: number, _full?: boolean) { this.frame.style.height = `${height}px`; }
 
   #load() {
     const origin = this.origin;
@@ -115,13 +131,29 @@ abstract class PalFrame extends HTMLElement {
     if ("ready" in m) {
       this.#ready = true;
       clearInterval(this.#hello);
+      if (this.#inset) this.#send({ pal: "embed", call: "inset", bottom: this.#inset });
       if (Object.keys(this.#tokens.tokens).length) this.#send({ pal: "embed", call: "tokens", ...this.#tokens });
       for (const q of this.#queue.splice(0)) this.#send(q);
-    } else if ("size" in m) this.resized(m.size, m.strip);
+    } else if ("size" in m) this.resized(m.size, m.strip, m.full);
+    else if ("layers" in m) { this.layers = m.layers; this.dispatchEvent(new CustomEvent("pal-layers", { detail: m.layers, bubbles: true, composed: true })); }
+    else if ("pull" in m) this.pulled?.onPull(m.pull);
+    else if ("pulled" in m) this.pulled?.onDone(m.pulled);
     else if ("scheme" in m) this.frame.style.colorScheme = m.scheme;
     else if ("warnings" in m) for (const w of m.warnings) console.warn(`pal: ${w}`);
     else this.dispatchEvent(new CustomEvent(`pal-${m.event}`, { detail: m.detail, bubbles: true, composed: true, cancelable: true }));
   };
+}
+
+/** What the page shows, in the layout viewport's pixels: its bottom with the keyboard left out, and what the screen's edge covers of it (nothing over a keyboard). */
+export function shown(): { bottom: number; inset: number } {
+  const vv = window.visualViewport;
+  const bottom = Math.min(window.innerHeight, vv && vv.scale === 1 ? vv.offsetTop + vv.height : window.innerHeight);
+  const probe = document.createElement("div");
+  probe.style.cssText = "position: fixed; visibility: hidden; height: env(safe-area-inset-bottom, 0px)";
+  document.documentElement.append(probe);
+  const inset = probe.offsetHeight;
+  probe.remove();
+  return { bottom, inset: screen.height - bottom > screen.height * 0.3 && matchMedia("(orientation: portrait)").matches ? 0 : inset };
 }
 
 /**
@@ -157,6 +189,7 @@ export class PalBar extends PalFrame {
   static css = ":host { height: 26px; } iframe { position: absolute; inset: 0 0 auto; height: 100%; z-index: 2147483000; }";
 
   #open = false;
+  #full = false;
 
   constructor() {
     super();
@@ -171,17 +204,31 @@ export class PalBar extends PalFrame {
   disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener("pointerdown", this.#outside);
+    this.resized(0);
+    this.layers = 0;
   }
 
   /** The open popover closed. */
   close() { this.send({ pal: "embed", call: "close" }); }
 
   /** Taller than the strip: a popover or the picker is open, and a click outside closes it. */
-  protected resized(height: number, strip?: number) {
-    super.resized(height);
+  protected resized(height: number, strip?: number, full = false) {
     if (strip) this.style.height = `${strip}px`;
     this.#open = !!strip && height > strip;
+    if (full !== this.#full) {
+      this.#full = full;
+      const vv = window.visualViewport;
+      for (const [t, e] of [[window, "resize"], [vv, "resize"], [vv, "scroll"]] as const) (full ? t?.addEventListener : t?.removeEventListener)?.call(t, e, this.#fill);
+    }
+    if (full) this.#fill(); else super.resized(height);
   }
+
+  /** Under a sheet the frame reaches the bottom of what shows, the keyboard left out. */
+  #fill = () => {
+    const { bottom, inset } = shown();
+    super.resized(Math.max(0, bottom - this.getBoundingClientRect().top));
+    this.inset(inset);
+  };
 
   #outside = (e: PointerEvent) => { if (this.#open && !e.composedPath().includes(this)) this.close(); };
 }
@@ -205,5 +252,7 @@ declare global {
     "pal-bar-items": PalEvent<"bar-items">;
     "pal-bar-hide": PalEvent<"bar-hide">;
     "pal-dismiss": PalEvent<"dismiss">;
+    "pal-toggle": PalEvent<"toggle">;
+    "pal-layers": CustomEvent<number>;
   }
 }

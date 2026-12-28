@@ -130,6 +130,16 @@ describe("checkView", () => {
     expect(() => checkView({ ...ok, actions: acts, input: { submit: "apply", value: 3 } })).toThrow("input.value");
     expect(() => checkView({ ...ok, actions: acts, input: "yes" })).toThrow("input must be an object");
   });
+  test("a touch tree is checked like the view's own, with its own actions, swipes, holds and up to three buttons", () => {
+    const row = (o: object) => ({ type: "stack", children: [], ...o }) as ViewNode;
+    const touch = (tree: ViewNode, o: object = {}) => checkView({ ...ok, touch: { tree, actions: [{ id: "t", title: "Tap" }], ...o } } as View);
+    expect(touch(row({ action: "t", hold: "go", scroll: true, swipe: { right: { action: "t", title: "To do", color: "amber" } } }), { bar: [{ action: "go", glyph: "x" }] })).toBeTruthy();
+    expect(() => touch(row({ action: "nope" }))).toThrow("none of the view's actions");
+    expect(() => touch(row({ hold: "nope" }))).toThrow("hold");
+    expect(() => touch(row({ swipe: { left: { action: "nope", title: "x" } } }))).toThrow("swipe");
+    expect(() => touch(row({}), { bar: [{ action: "nope" }] })).toThrow("touch.bar");
+    expect(() => checkView({ ...ok, tree: row({ action: "t" }), touch: { tree: row({}), actions: [{ id: "t", title: "Tap" }] } } as View)).toThrow("none of the view's actions");
+  });
   test("too many nodes, or too deep, is an error naming the limit", () => {
     const wide: ViewNode = { type: "stack", children: Array.from({ length: MAX_NODES }, () => ({ type: "divider" }) as ViewNode) };
     expect(() => checkView({ ...ok, tree: wide })).toThrow(`${MAX_NODES}`);

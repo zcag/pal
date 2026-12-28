@@ -761,6 +761,24 @@ export default {
   it there while the reader is at the end; scrolled up to read, it is left
   alone. For a conversation whose newest message is last (Wisp's
   conversation). An app before it opens the level at the top.
+- **By touch**: `touch: { tree, actions?, bar? }` on the view is what a
+  touch screen draws in place of `tree` (pal in a phone's browser, or
+  inside another site there). Without it the view is drawn as it is,
+  zoomed to the screen, its clickable rows at least 40 px tall, which is
+  enough for most. Write one when the view is a list someone works through
+  with a thumb: rows of 44 px or more, `flex` and a text's `lines` rather
+  than px widths, no key hints, no cursor. `actions` are the ones only this
+  tree's nodes run; they are never listed and need no shortcut. `bar` names
+  up to three actions drawn as buttons along the bottom in place of the
+  footer; without it the title row has a "…" that opens the actions. Three
+  things work only in this tree: a stack's `swipe: { right?, left? }`, each
+  `{ action, title, glyph?, color? }`, drawn under the row as the finger
+  moves it; `hold`, the action a long press runs, which should move your
+  cursor to that row, after which the actions panel opens for it; and a
+  row's `scroll: true`, a strip wider than the screen that scrolls
+  sideways. Take back what a swipe did (an Undo in `bar`): swipes are easy
+  to do by mistake. Older apps ignore the field. Wisp's popover is the
+  example (`wisp/touch.ts`).
 - One pick at a time, and the search row sweeps meanwhile; a key pressed
   while the reply is on its way **queues** (four at most, the rest dropped)
   and runs against the tree the reply brings, so fast typing loses

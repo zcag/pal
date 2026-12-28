@@ -1,11 +1,13 @@
-import { createContext, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type Ref } from "react";
+import { createContext, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { Kbd } from "./Kbd";
 import { clickIntent } from "./List";
 import { Tag } from "./Row";
 import { Presence } from "./presence";
 import { Surface } from "./Surface";
 import { servedSrc } from "./icons";
-import type { ViewNode } from "./types";
+import { useSwipe, usePress } from "./touch";
+import { POPOVER_W } from "./popover-size";
+import type { Swipe, ViewNode } from "./types";
 
 /** What an `image` node may load: the app's icon scheme, or a picture the extension made (an SVG data url). Anything else is not shown. */
 const IMAGE_SRC = /^(icon:\/\/|data:image\/)/;
@@ -73,6 +75,9 @@ const ActionContext = createContext<ViewActionHandler | null>(null);
 /** The marks of the view's rows (`NodeBase.mark`): which ids are marked, and what a cmd or shift click on one asks of the shell. Null where the level does not mark (a static shot). */
 type Marks = { marked: ReadonlySet<string>; onMark?: (id: string, how: "toggle" | "range") => void };
 const MarkContext = createContext<Marks | null>(null);
+/** A desk's tree under a finger (`View` `touch="scaled"`): the least height of a row that takes a tap; 0 elsewhere. */
+const TapContext = createContext(0);
+const TAP_H = 40;
 
 const ms = (v: string) => (v.trim().endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000) || 0;
 
@@ -102,10 +107,12 @@ function movingKeys(tree: ViewNode, into = new Set<string>()): Set<string> {
  * tree slides from there (a FLIP: measured before the commit, animated
  * after it, `--pal-motion-move`).
  */
-export function View({ tree, label, autoFocus, rootRef, onAction, marked, onMark, follow }: { tree: ViewNode; label?: string; /** `View.follow`: open at the end, and stay there across new trees while the reader is at the end. */ follow?: boolean; /** Take focus on mount: the level has no input, so the document itself is what the keys and a screen reader land on. */ autoFocus?: boolean; /** The document element, for a caller that hands focus back to it (after a `View.input` field closes). */ rootRef?: Ref<HTMLDivElement>; /** A click on a node carrying `action`: run that view action. */ onAction?: ViewActionHandler; /** The marked rows' ids (`NodeBase.mark`), drawn tinted. */ marked?: string[]; /** A cmd+click (toggle) or shift+click (range) on a node carrying `mark`. */ onMark?: (id: string, how: "toggle" | "range") => void }) {
+export function View({ tree, label, autoFocus, rootRef, onAction, marked, onMark, follow, touch, onHold }: { tree: ViewNode; /** A touch screen: `tree` is the view's own for one (`ViewTouch`), or a desk's (`scaled`), drawn down to a screen narrower than the popover it is laid out for. */ touch?: "own" | "scaled"; /** A long press on a node with `hold`: that action. */ onHold?: (id: string) => void; label?: string; /** `View.follow`: open at the end, and stay there across new trees while the reader is at the end. */ follow?: boolean; /** Take focus on mount: the level has no input, so the document itself is what the keys and a screen reader land on. */ autoFocus?: boolean; /** The document element, for a caller that hands focus back to it (after a `View.input` field closes). */ rootRef?: Ref<HTMLDivElement>; /** A click on a node carrying `action`: run that view action. */ onAction?: ViewActionHandler; /** The marked rows' ids (`NodeBase.mark`), drawn tinted. */ marked?: string[]; /** A cmd+click (toggle) or shift+click (range) on a node carrying `mark`. */ onMark?: (id: string, how: "toggle" | "range") => void }) {
   const root = useRef<HTMLDivElement>(null);
   useImperativeHandle(rootRef, () => root.current as HTMLDivElement, []);
   useEffect(() => { if (autoFocus) root.current?.focus({ preventScroll: true }); }, [autoFocus]);
+  usePress(root, "[data-hold]", onHold && ((el) => onHold(el.dataset.hold!)));
+  const zoom = useFit(root, touch === "scaled" && !hasSurface(tree));
   const moves = useRef<Moves>({ els: new Map(), boxes: new Map(), anims: new Map(), moving: new Set(), gen: 0 }).current;
   // The keys' cursor (`selected`) is brought into view when it lands on another node, nearest edge; a redraw that keeps it leaves the user's scroll alone.
   const shownSel = useRef<HTMLElement | null>(null);
@@ -129,16 +136,40 @@ export function View({ tree, label, autoFocus, rootRef, onAction, marked, onMark
     last.current = tree;
   }
   return (
-    <div ref={root} className="pal-view" role="document" aria-label={label} tabIndex={autoFocus ? -1 : undefined}>
+    <div ref={root} className="pal-view" role="document" aria-label={label} tabIndex={autoFocus ? -1 : undefined} data-touch={touch} style={zoom < 1 ? ({ "--pal-view-zoom": zoom } as CSSProperties) : undefined}>
       <MoveContext.Provider value={moves}>
         <ActionContext.Provider value={onAction ?? null}>
           <MarkContext.Provider value={marks}>
-            <Node node={tree} />
+            <TapContext.Provider value={touch === "scaled" ? TAP_H : 0}><Node node={tree} /></TapContext.Provider>
           </MarkContext.Provider>
         </ActionContext.Provider>
       </MoveContext.Provider>
     </div>
   );
+}
+
+/** How much a tree laid out for the popover's width is drawn down on a narrower screen; 1 where it fits. */
+function useFit(root: { current: HTMLElement | null }, on: boolean): number {
+  const [zoom, setZoom] = useState(1);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el || !on) return setZoom(1);
+    const read = () => { if (el.clientWidth) setZoom(Math.min(1, Math.round((el.clientWidth / POPOVER_W) * 1000) / 1000)); };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [root, on]);
+  return zoom;
+}
+
+/** A stack with `swipe`, over what its sides run: the row follows the finger (`useSwipe`), the sides are drawn under it. */
+function SwipeBed({ swipe, row, children }: { swipe: { left?: Swipe; right?: Swipe }; row: { current: HTMLElement | null }; children: ReactNode }) {
+  const bed = useRef<HTMLDivElement>(null);
+  const onAction = useContext(ActionContext);
+  useSwipe(row, bed, swipe, (side) => { const s = swipe[side]; if (s) onAction?.(s.action); });
+  const side = (at: "left" | "right") => { const s = swipe[at]; return s && <span className="pal-view__swipe-side" data-for={at} data-color={s.color}>{s.glyph && <i>{s.glyph}</i>}<b>{s.title}</b></span>; };
+  return <div ref={bed} className="pal-view__swipe"><div className="pal-view__swipe-under" aria-hidden>{side("right")}{side("left")}</div>{children}</div>;
 }
 
 /**
@@ -268,6 +299,7 @@ function Node({ node }: { node: ViewNode }) {
   const marks = useContext(MarkContext);
   const mark = typeof node.mark === "string" && node.mark ? node.mark : undefined;
   const onMark = mark ? marks?.onMark : undefined;
+  const tapH = useContext(TapContext);
   // A node with `action` is a control: a pointer, a hover lift, and the click runs the action; the ring of `selected` marks the keys' cursor. A click inside a nested control stops at the innermost one.
   // A node with `mark` is a row the shell marks: cmd+click toggles it, shift+click marks the range to it (a list's rows, List.tsx), a plain click is its action's.
   const click = (e: MouseEvent<HTMLElement>) => {
@@ -275,10 +307,11 @@ function Node({ node }: { node: ViewNode }) {
     if (how !== "click") { e.stopPropagation(); return onMark!(mark!, how); }
     if (action) { e.stopPropagation(); if (node.type !== "slider") onAction?.(action); }
   };
-  const motion: { ref: Ref<never>; "data-enter"?: string; "data-action"?: string; "data-selected"?: string; "data-mark"?: string; "data-marked"?: string; "aria-checked"?: boolean; role?: string; onClick?: (e: MouseEvent<HTMLElement>) => void; onMouseDown?: (e: MouseEvent<HTMLElement>) => void } = {
+  const motion: { ref: Ref<never>; "data-enter"?: string; "data-action"?: string; "data-hold"?: string; "data-selected"?: string; "data-mark"?: string; "data-marked"?: string; "aria-checked"?: boolean; role?: string; onClick?: (e: MouseEvent<HTMLElement>) => void; onMouseDown?: (e: MouseEvent<HTMLElement>) => void } = {
     ref: ref as Ref<never>,
     "data-enter": t?.enter,
     "data-action": action,
+    "data-hold": typeof node.hold === "string" ? node.hold : undefined,
     "data-selected": node.selected ? "" : undefined,
     ...(mark && marks && { "data-mark": "", "data-marked": marks.marked.has(mark) ? "" : undefined, "aria-checked": marks.marked.has(mark) || undefined }),
     ...(action && { role: "button" }),
@@ -300,7 +333,7 @@ function Node({ node }: { node: ViewNode }) {
       const kids = Array.isArray(node.children) ? node.children : [];
       // Three badges or more in a row: a chip list, which wraps (ui.css). Marked here: keyed children sit in Presence wrappers, out of a sibling selector's reach.
       const chips = node.direction === "row" && kids.filter((c) => c?.type === "badge").length >= 3;
-      return (
+      const stack = (
         <div
           className="pal-view__node pal-view__stack"
           data-direction={node.direction === "row" ? "row" : undefined}
@@ -312,12 +345,14 @@ function Node({ node }: { node: ViewNode }) {
           data-chips={chips || undefined}
           data-surface={own ? "custom" : node.surface}
           data-radius={node.radius || undefined}
+          data-scroll={node.scroll || undefined}
           {...motion}
-          style={{ ...mstyle, ...ownStyle, gap: space(node.gap), padding: space(node.padding), minHeight: node.minHeight, ...(flex !== undefined ? { flex: `${flex} 1 0px` } : box ? { flex: "none" } : undefined), width, height }}
+          style={{ ...mstyle, ...ownStyle, gap: space(node.gap), padding: space(node.padding), minHeight: action && !box && node.direction === "row" && tapH ? Math.max(node.minHeight ?? 0, tapH) : node.minHeight, ...(flex !== undefined ? { flex: `${flex} 1 0px` } : box ? { flex: "none" } : undefined), width, height }}
         >
           <Children nodes={kids} />
         </div>
       );
+      return node.swipe && onAction ? <SwipeBed swipe={node.swipe} row={ref as unknown as { current: HTMLElement | null }}>{stack}</SwipeBed> : stack;
     }
     case "text": {
       const width = px(node.width), minWidth = px(node.minWidth);
@@ -330,8 +365,9 @@ function Node({ node }: { node: ViewNode }) {
           data-color={node.color}
           data-align={node.align}
           data-clip={width !== undefined || undefined}
+          data-lines={node.lines || undefined}
           {...motion}
-          style={{ ...mstyle, ...(width !== undefined ? { flex: "none", width } : undefined), ...(minWidth !== undefined ? { minWidth } : undefined) }}
+          style={{ ...mstyle, ...(width !== undefined ? { flex: "none", width } : undefined), ...(minWidth !== undefined ? { minWidth } : undefined), ...(node.lines ? { WebkitLineClamp: node.lines } : undefined) }}
         >
           {String(node.value ?? "")}
         </span>

@@ -33,8 +33,10 @@ describe("a page framed by another site", () => {
   it("knows its own messages from anything else on the window", () => {
     expect(isToPal({ pal: "embed", hello: true })).toBe(true);
     expect(isToPal({ pal: "embed", call: "focus" })).toBe(true);
+    expect(isToPal({ pal: "embed", call: "back" })).toBe(true);
     expect(isToPal({ pal: "sheet", hide: true })).toBe(false);
     expect(isFromPal({ pal: "embed", event: "pick", detail: {} })).toBe(true);
+    expect(isFromPal({ pal: "embed", layers: 2 }) && isFromPal({ pal: "embed", pulled: true })).toBe(true);
     expect(isFromPal({ pal: "embed", hello: true })).toBe(false);
     expect(isFromPal("hello")).toBe(false);
   });

@@ -2446,3 +2446,11 @@ Cagdas: "when chrome is focused its items are ranked much much higher, so i can 
 - **The item picker is in the strip**, not in each host's settings: a host would otherwise need a Settings section of its own (atc had one). Per device, kept in the host page's localStorage (per site by construction); per site defaults in `[remote] embed_bar_hide`, replacing atc's `ATC_PAL_BAR_HIDE`.
 - **Allowing stays in pal**: an unknown origin that loads the tag is listed in Settings with Allow/Deny (`remote_embed_answer`), pending kept in memory only; a site's token can do what extensions can, so no site may add itself. `embed_denied` keeps a no from being asked again.
 - **Silent**: `embed.json` answers any origin (allowed, signed, hide), so a site not allowed, or a device off the tailnet without a token, gets no frame showing a refusal or the sign-in page, and no console error.
+
+## The embed by finger (2026-12-28)
+
+- **A view brings its own tree for touch (`View.touch`)** rather than the app guessing one: a popover's px widths, key hints and cursor ring have no automatic counterpart. Every other view is zoomed to the screen's width with 40 px rows, so nothing had to change for them. No `PROTOCOL` bump: an older app ignores the field, and it is types only.
+- **Back is host history entries**, one per open layer: an app that wraps a site in a WebView maps back to `history.back()`, and a frame's own history would be walked out of order. The entries copy the host's state and keep the address, so its router has nothing to react to.
+- **Swipes in Wisp's popover match Wisp's own list** (right is To do); left is Read, then Done once read. Each can be undone, since a mark is easy to make by accident.
+- **Reply from a long press opens the conversation**, not the search row's field: that sits at the top, away from the thumb and the keyboard.
+- **Tapping the panel open does not raise the keyboard**: the list is what a finger wants first.

@@ -31,6 +31,15 @@ matches it, and does the rest itself:
   closes the panel, **shift B** shows and hides the bar. Never while
   someone types in a field or an editable element, and never a key the page
   already handled (`preventDefault`).
+- **On a phone** (a touch screen under 760 px wide) the panel and an
+  item's popover are sheets, as wide as the screen, drawn for a finger: a
+  pal button at the strip's far left opens and closes the panel, rows are
+  tall enough to hit, a long press on a row lists its actions, and a sheet
+  closes by pulling it down, a tap beside it, or the phone's back, which
+  closes one layer at a time before it leaves your page. For that the
+  module adds an entry to the page's history per open layer: `history.state`
+  is yours plus a `pal` number, and the address never changes, so a router
+  that reads its state sees the page it was on.
 - **Which bar items show**, per device: a right-click on the strip (a long
   press on a phone) lists every item to tick on or off. The pick is kept in the page's own storage, so
   per site and per browser; until a device picks, the site's default from
@@ -173,11 +182,13 @@ sketchybar's `q` and `e` (the notch's sides; a page has no notch, so they
 follow the left items), `center` in the middle, and anything else on the
 right, as the menu bar draws it. A strip wider than the
 element scrolls sideways (a mouse wheel too). The element's height is the
-strip's, which pal tells it (26px today), so your page needs no number.
+strip's, which pal tells it (26px today, 34px on a touch screen), so your page needs no number.
 A click opens the item's popover under it, drawn over your page, and a
 click outside the popover or Escape closes it. A right-click on the strip (a long
 press on a phone) opens the item picker: it changes `hide` and tells
-`pal-bar-hide`, for your page to keep.
+`pal-bar-hide`, for your page to keep. On a phone the popover is a sheet
+from the bottom of the screen, and the element's frame reaches down to it
+while one is open.
 
 | attribute | on | what |
 | --- | --- | --- |
@@ -187,6 +198,8 @@ press on a phone) opens the item picker: it changes `hide` and tells
 | `theme` | both | `light` or `dark` over pal's own theme. Changing it applies at once. |
 | `links` | both | `host`: a URL a pick opens is only told (`pal-open`), for your app to open; otherwise pal opens it in a new tab and still tells. |
 | `transparent` | panel | The panel draws no background of its own. |
+| `opener` | bar | On a touch screen, a pal button at the strip's far left, which only tells `pal-toggle`: open or close your panel there. The one-tag layer sets it. |
+| `sheet` | panel | The panel sits in a sheet of yours on a phone: a finger pulling it down is told to `pulled` (below). |
 | `hide` | bar | Item keys, comma-separated, as `pal bar list` prints them (`hide="dpi/bypass,audio/volume"`), that leave the strip; any other item, a new one included, shows. Changing it applies at once, without reloading the frame. |
 
 | method | on | what |
@@ -197,6 +210,9 @@ press on a phone) opens the item picker: it changes `hide` and tells
 | `open(palette)` | panel | Straight into a palette (`ext/palette`). |
 | `query(text)` | panel | The search field set to `text`. |
 | `close()` | bar | The open popover closed. |
+| `back()` | both | The top open layer closed (a level, the actions, a popover), as a phone's back would. `layers` is how many are open. |
+| `inset(px)` | both | What the screen's edge covers of the frame's bottom (`env(safe-area-inset-bottom)`, which a frame cannot read). `<pal-bar>` does it by itself. |
+| `pulled` | panel | With `sheet`, set it to `{ onPull(px), onDone(close) }`: how far a finger has pulled the panel down, then whether it was let go far or fast enough to close. |
 
 Events are `CustomEvent`s that bubble out of the element (cancelable, so a
 listener can `preventDefault()` what the one-tag layer would do next), with this `detail`:
@@ -211,6 +227,8 @@ listener can `preventDefault()` what the one-tag layer would do next), with this
 | `pal-bar-close` | `{}`: it closed. |
 | `pal-bar-items` | `[{ key, title }]`: every item the bar has, those `hide` leaves out included, once the strip is up and again whenever the set changes; for a picker of your own that writes `hide`. |
 | `pal-bar-hide` | `{ keys }`: someone picked which items show, in the strip's own picker; the element has already taken `keys` as its `hide`. |
+| `pal-toggle` | `{}`: the strip's pal button (`opener`) was tapped. |
+| `pal-layers` | a number: how many layers the frame has open, when it changes. |
 | `pal-dismiss` | `{ reason: "escape" \| "pick" }`: where the app would hide pal. `escape`: Escape with nothing left to back out of (a level, the query, the actions), or in `<pal-bar>` with no sheet open; `pick`: a pick that hides the panel (a copy, an open). A host showing pal in an overlay closes it. |
 
 What a pick does on the machine (pasting, moving windows, opening a file

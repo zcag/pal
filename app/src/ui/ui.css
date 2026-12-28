@@ -657,6 +657,8 @@ mark { background: var(--pal-match); color: inherit; border-radius: var(--pal-ra
 .pal-view__stack[data-surface="custom"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pal-fg) 8%, transparent); }
 .pal-view__stack[data-radius] { border-radius: var(--pal-radius-tile); }
 .pal-view__text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pal-view__text[data-lines] { flex: 1 1 auto; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.pal-view__stack:not([data-direction="row"]) > .pal-view__text[data-lines] { flex: none; }
 /* A keycap's label ("↵ apply") never breaks: the row's other text gives way first. */
 .pal-kbd + .pal-view__text { flex: none; white-space: nowrap; }
 /* A text with a width is a column: it clips instead of wrapping, and `align` places the run inside it. (`data-clip`, not `[style*="width"]`: a `minWidth` lands in the style attribute too and clipped every wrapping run.) */
