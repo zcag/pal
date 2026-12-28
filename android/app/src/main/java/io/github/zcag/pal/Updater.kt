@@ -17,17 +17,14 @@ import kotlin.concurrent.thread
 
 /**
  * The app's own updates (docs/android.md): the server names the newest build in `/app/version.json`, it is downloaded
- * and checked (the hash, this package, the key this app was installed with), and it goes in when someone taps Update,
- * or by itself while pal is out of sight, where Android lets an app update itself.
+ * and checked (the hash, this package, the key this app was installed with), and it goes in when someone taps Update:
+ * Play Protect may ask about a build it has not seen, over whatever is on the screen.
  */
 object Updater {
     private const val EVERY = 3 * 3600_000L
     private var busy: String? = null
     private var why: String? = null
     private var screen: WeakReference<MainActivity>? = null
-
-    /** Whether an update can go in without a question: Android 12 on, once installing from pal was allowed. */
-    private fun quiet(c: Context) = Build.VERSION.SDK_INT >= 31 && c.packageManager.canRequestPackageInstalls()
 
     fun watch(a: MainActivity?) { screen = a?.let { WeakReference(it) } }
 
@@ -39,7 +36,7 @@ object Updater {
     /** `AppUpdate` in phone.ts. */
     fun state(c: Context): JSONObject {
         val r = waiting(c)
-        val o = JSONObject().put("state", busy ?: if (r != null) "ready" else if (why != null) "failed" else "none").put("quiet", quiet(c))
+        val o = JSONObject().put("state", busy ?: if (r != null) "ready" else if (why != null) "failed" else "none")
         r?.let { o.put("version", it.name).put("notes", JSONArray(it.changes(BuildConfig.VERSION_CODE))) }
         return if (r == null && why != null) o.put("why", why) else o
     }
@@ -91,10 +88,9 @@ object Updater {
         return apkProblem(c.packageName, signers(pm.getPackageInfo(c.packageName, PackageManager.GET_SIGNING_CERTIFICATES)), got?.packageName, signers(got))
     }
 
-    /** Installs what waits. Not [asked]: only without a question, and once per build when Android has one after all. */
-    fun install(c: Context, asked: Boolean) {
+    /** Installs what waits. */
+    fun install(c: Context) {
         val r = waiting(c) ?: return
-        if (!asked && (!quiet(c) || Prefs(c).askedFor == "${r.code}")) return
         thread {
             runCatching {
                 val file = apk(c, r)
@@ -108,7 +104,7 @@ object Updater {
                 })
                 installer.openSession(id).use { s ->
                     s.openWrite("pal", 0, file.length()).use { o -> file.inputStream().use { it.copyTo(o) }; s.fsync(o) }
-                    val back = Intent(c, Installed::class.java).putExtra("asked", asked).putExtra("code", r.code)
+                    val back = Intent(c, Installed::class.java)
                     s.commit(PendingIntent.getBroadcast(c, id, back, PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0).intentSender)
                 }
             }.onFailure { Log.w("pal", "install", it); told(c, null, it.message) }
@@ -124,7 +120,6 @@ object Updater {
                 Log.w("pal", "install failed: ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                 return told(c, null, i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
             }
-            if (!i.getBooleanExtra("asked", false)) { Prefs(c).askedFor = "${i.getIntExtra("code", 0)}"; return }
             @Suppress("DEPRECATION") val ask = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
             runCatching { c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }

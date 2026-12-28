@@ -13,7 +13,6 @@ class Prefs(c: Context) {
     var lookLight by string()
     var lookPinned by string()
     var release by string()
-    var askedFor by string()
     var checkedAt by string()
     var seenAt by string()
     var cards by string()

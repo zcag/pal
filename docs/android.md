@@ -42,9 +42,9 @@ The app asks the machine for `/app/version.json` every few hours and when
 you press Check for updates (Settings › General › Remote › This app). A
 newer build is downloaded and checked: its hash, that it is this package,
 and that it is signed by the key the installed one was. An Update button
-then shows on the strip. On Android 12 and later, once you have allowed
-installing from pal, it also goes in by itself after pal has been out of
-sight for ten minutes. Until then Android asks.
+then shows on the strip, and a tap puts it in. Android asks once whether
+pal may install apps, and Play Protect may ask about a build it has not
+seen, which is why nothing is installed without the tap.
 
 ## Build and publish
 
@@ -74,8 +74,9 @@ make android-publish    # puts both where the pal on this machine serves /app/ f
 | `/app/pal.apk`, `/app/ca.crt` | no | The app, and the private authority's certificate. |
 | `/__pal/cards.json` | yes | The widget's cards, ready to draw: text, colours, pictures as PNG, the link a tap opens. |
 
-They come from `app/` in pal's data folder
-(`app/src-tauri/src/phone.rs`).
+They come from `app/` in the profile's data folder
+(`app/src-tauri/src/phone.rs`); with another profile than `default`, give
+`make android-publish` its `APP_DIR`.
 
 ## Where to change what
 

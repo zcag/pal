@@ -22,7 +22,7 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun shortcuts(json: String) = Shortcuts.set(a, json)
     @JavascriptInterface fun keyboard() = a.runOnUiThread { a.keyboard() }
     @JavascriptInterface fun checkUpdate() = Updater.check(a)
-    @JavascriptInterface fun installUpdate() = Updater.install(a, asked = true)
+    @JavascriptInterface fun installUpdate() = Updater.install(a)
     @JavascriptInterface fun addWidget() = a.runOnUiThread { CardsWidget.pin(a) }
     @JavascriptInterface fun changeServer() = a.runOnUiThread { a.setup() }
 }

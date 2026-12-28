@@ -57,9 +57,6 @@ class MainActivity : Activity() {
         /** The page of an app left this long ago is loaded anew: what it showed is old, and pal may have changed. */
         private const val OLD = 12 * 3600_000L
 
-        @Volatile var shown = false
-            private set
-
         fun search(c: Context): Intent = Intent(SEARCH, null, c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
@@ -105,7 +102,6 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        shown = true
         val left = prefs.seenAt?.toLongOrNull() ?: 0
         if (web != null && ready && System.currentTimeMillis() - left > OLD && left > 0) web?.reload()
         web?.onResume()
@@ -114,7 +110,6 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
-        shown = false
         prefs.seenAt = "${System.currentTimeMillis()}"
         web?.onPause()
         CookieManager.getInstance().flush()

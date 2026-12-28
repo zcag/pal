@@ -61,7 +61,7 @@ function ThisApp() {
   useEffect(() => onApp("update", (update) => setApp((a) => a && { ...a, update })), []);
   if (!app) return null;
   const u = app.update;
-  const says = { none: "Up to date.", checking: "Looking for an update.", loading: `Getting ${u.version ?? "the update"}.`, ready: `${u.version ?? "An update"} is ready${u.quiet ? "; it goes in by itself while pal is out of sight" : ""}.`, failed: `The last check failed: ${u.why ?? "no answer"}.` }[u.state];
+  const says = { none: "Up to date.", checking: "Looking for an update.", loading: `Getting ${u.version ?? "the update"}.`, ready: `${u.version ?? "An update"} is ready.`, failed: `The last check failed: ${u.why ?? "no answer"}.` }[u.state];
   return (
     <SettingsRow anchor="general:remote-app" label="This app" description={<>{says}{u.state === "ready" && u.notes?.length ? <ul className="pal-app-notes">{u.notes.slice(0, 5).map((n) => <li key={n}>{n}</li>)}</ul> : null}</>}>
       <span className="pal-settings-file">

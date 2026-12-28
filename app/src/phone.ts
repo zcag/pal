@@ -32,7 +32,7 @@ type Native = {
 };
 
 /** Where the app's own update stands: `ready` is downloaded, checked and waiting. */
-export type AppUpdate = { state: "none" | "checking" | "loading" | "ready" | "failed"; version?: string; notes?: string[]; why?: string; /** Android lets it go in without a question. */ quiet?: boolean };
+export type AppUpdate = { state: "none" | "checking" | "loading" | "ready" | "failed"; version?: string; notes?: string[]; why?: string };
 export type AppAbout = { code: number; name: string; server: string; update: AppUpdate };
 /** What the app tells the page: a `pal://` link, the search asked for (with a text shared or selected elsewhere), its update, an app installed or removed. */
 export type AppEvents = { link: string; search: { text?: string }; update: AppUpdate; apps: null };

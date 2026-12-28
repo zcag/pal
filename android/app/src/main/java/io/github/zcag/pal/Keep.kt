@@ -15,15 +15,13 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import kotlin.concurrent.thread
 
-/** What pal does out of sight: the widget's cards, and its own update. */
+/** What pal does out of sight: the widget's cards, and fetching its own update. */
 class Keep : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         thread {
             CardsWidget.refresh(this)
             if (Updater.due(this)) Updater.checkNow(this)
-            val away = System.currentTimeMillis() - (Prefs(this).seenAt?.toLongOrNull() ?: 0)
             jobFinished(params, false)
-            if (!MainActivity.shown && away > AWAY) Updater.install(applicationContext, asked = false)
         }
         return true
     }
@@ -31,8 +29,6 @@ class Keep : JobService() {
     override fun onStopJob(params: JobParameters) = false
 
     companion object {
-        private const val AWAY = 10 * 60_000L
-
         fun schedule(c: Context) {
             val widgets = AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, CardsWidget::class.java)).isNotEmpty()
             val every = if (widgets) 15 * 60_000L else 3 * 3600_000L

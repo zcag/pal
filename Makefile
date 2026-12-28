@@ -124,11 +124,11 @@ shots:
 ifeq ($(shell uname),Darwin)
 ANDROID_JAVA ?= /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 ANDROID_HOME ?= $(HOME)/Library/Android/sdk
-APP_DIR ?= $(HOME)/Library/Application Support/io.cagdas.pal/app
+APP_DIR ?= $(HOME)/Library/Application Support/pal/default/app
 else
 ANDROID_JAVA ?= $(HOME)/.local/opt/jdk17
 ANDROID_HOME ?= $(HOME)/Android/sdk
-APP_DIR ?= $(HOME)/.local/share/io.cagdas.pal/app
+APP_DIR ?= $(HOME)/.local/share/pal/default/app
 endif
 .PHONY: android android-publish
 android:

@@ -2458,7 +2458,7 @@ Cagdas: "when chrome is focused its items are ranked much much higher, so i can 
 ## pal for Android (2026-12-28)
 
 - **A shell, not an app**: everything seen is the page the machine serves, the widget's cards included (drawn in `phone.rs`, icons as PNG), so a phone follows `make app` / `make install-linux` with no new APK. `android/` holds only what needs Android: the bridge, phone apps, widget, tile, updater, certificate trust.
-- **Updates come from the user's own pal** (`/app/version.json`), not a store or GitHub: the one server the app already trusts, and the key is the builder's. Checked by hash, package and signer before Android sees it. A silent install also needs `canRequestPackageInstalls`, not only Android 12, so the page promises "by itself" only then.
+- **Updates come from the user's own pal** (`/app/version.json`), not a store or GitHub: the one server the app already trusts, and the key is the builder's. Checked by hash, package and signer before Android sees it. Installed on a tap only: tried in the background too, but Play Protect put its dialog over the home screen for a build it had not seen.
 - **A private authority is trusted by the app alone**, for the one address, by a fingerprint shown or carried in the code: no user certificate on the phone.
 - **Back asks the page's history (`history.state`)**, not only `WebView.canGoBack`: with a layer opened by shared text, `goBack` left the app instead of closing it (Chromium skips entries pushed without a touch).
 - **`historyLayers` pushes nothing while a walk back is under way**: `go` is asynchronous and took back the entry pushed after it, so a link that closed a sheet and opened a palette lost its layer.
