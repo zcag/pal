@@ -224,7 +224,7 @@ export default function RemoteShell() {
     return () => window.removeEventListener("keydown", esc);
   }, [dropped, close]);
 
-  useEmbedShell(embed, { app, sheet, height, picker: picking === null ? null : pickerHeight(all.length, touch), close, back, touch, full: full && (dropped || up), layers: embed?.kind === "bar" ? (dropped ? 1 + (sheet ? sheetLayers : 0) : 0) : panelLayers, scheme, onHide, onLook, all });
+  useEmbedShell(embed, { app, sheet, height, picker: picking === null ? null : pickerHeight(all.length, touch), close, back, full: full && (dropped || up), layers: embed?.kind === "bar" ? (dropped ? 1 + (sheet ? sheetLayers : 0) : 0) : panelLayers, scheme, onHide, onLook, all });
   const remote = useMemo<AppRemote>(() => ({ touch, narrow, onGlance: glance, onLayers: setPanelLayers, handle: app, home: embed?.palette, onPick: embed ? (item, action) => emitHost("pick", picked(item, action)) : undefined, onDismiss: embed ? (reason) => emitHost("dismiss", { reason }) : undefined }), [touch, narrow, glance]);
   /** A mouse wheel scrolls a strip wider than the page sideways, as a trackpad does. */
   const sideways = (e: WheelEvent<HTMLDivElement>) => { if (!e.deltaX && e.deltaY) e.currentTarget.scrollLeft += e.deltaY; };

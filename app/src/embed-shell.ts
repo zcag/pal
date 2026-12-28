@@ -12,12 +12,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { askTheme, applyHostLook } from "./theme";
 
 /** `<pal-bar>`'s strip (embed.css), where a sheet's card starts, the room under it for its shadow, and its height before it says. */
-const STRIP_H = 26, TOUCH_STRIP_H = 34, SHEET_TOP = 30, SHEET_ROOM = 16, SHEET_H = 240;
+const STRIP_H = 26, SHEET_TOP = 30, SHEET_ROOM = 16, SHEET_H = 240;
 
 /** `sheet`: the item whose popover is open; `dropped`: the height of the card open under the strip (a popover's, `null` while it has not said, or the item picker's). */
-type Shell = { app: RefObject<EmbedHandle | null>; sheet: { key: string; title: string } | null; height: number | null; picker: number | null; close: () => void; back: () => void; touch: boolean; /** On a phone: the sheet is up, or on its way out, so the frame is the screen under the strip. */ full: boolean; /** What is open over the start. */ layers: number; scheme: "light" | "dark"; onHide: (keys: string[]) => void; /** The host's look changed (theme.ts `hostLook`), for the sheet's frame. */ onLook: () => void; all: { key: string; title: string }[] };
+type Shell = { app: RefObject<EmbedHandle | null>; sheet: { key: string; title: string } | null; height: number | null; picker: number | null; close: () => void; back: () => void; /** On a phone: the sheet is up, or on its way out, so the frame is the screen under the strip. */ full: boolean; /** What is open over the start. */ layers: number; scheme: "light" | "dark"; onHide: (keys: string[]) => void; /** The host's look changed (theme.ts `hostLook`), for the sheet's frame. */ onLook: () => void; all: { key: string; title: string }[] };
 
-export function useEmbedShell(embed: Embed | null, { app, sheet, height, picker, close, back, touch, full, layers, scheme, onHide, onLook, all }: Shell) {
+export function useEmbedShell(embed: Embed | null, { app, sheet, height, picker, close, back, full, layers, scheme, onHide, onLook, all }: Shell) {
   const on = !!embed;
   useEffect(() => { if (on) toHost({ pal: "embed", scheme }); }, [on, scheme]);
   useEffect(() => {
@@ -53,11 +53,10 @@ export function useEmbedShell(embed: Embed | null, { app, sheet, height, picker,
   useEffect(() => {
     if (embed?.kind !== "bar") return;
     const card = sheet ? (height ?? SHEET_H) : picker;
-    const strip = touch ? TOUCH_STRIP_H : STRIP_H;
-    toHost({ pal: "embed", size: card !== null ? SHEET_TOP + strip - STRIP_H + card + SHEET_ROOM : strip, strip, full });
+    toHost({ pal: "embed", size: card !== null ? SHEET_TOP + card + SHEET_ROOM : STRIP_H, strip: STRIP_H, full });
     if (sheet && opened.current !== sheet.key) emitHost("bar-open", { key: sheet.key, title: sheet.title });
     else if (!sheet && opened.current) emitHost("bar-close", {});
     opened.current = sheet?.key ?? null;
-  }, [embed, sheet, height, picker, touch, full]);
+  }, [embed, sheet, height, picker, full]);
 
 }

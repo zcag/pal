@@ -182,7 +182,7 @@ sketchybar's `q` and `e` (the notch's sides; a page has no notch, so they
 follow the left items), `center` in the middle, and anything else on the
 right, as the menu bar draws it. A strip wider than the
 element scrolls sideways (a mouse wheel too). The element's height is the
-strip's, which pal tells it (26px today, 34px on a touch screen), so your page needs no number.
+strip's, which pal tells it (26px today), so your page needs no number.
 A click opens the item's popover under it, drawn over your page, and a
 click outside the popover or Escape closes it. A right-click on the strip (a long
 press on a phone) opens the item picker: it changes `hide` and tells

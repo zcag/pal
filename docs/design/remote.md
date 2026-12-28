@@ -250,7 +250,7 @@ for the bar's on/off and hidden items, a Settings section to pick them,
   construction. Until a device picks, `[remote] embed_bar_hide` for the
   site applies, so a site's quiet default needs no host config.
 - *On a phone.* Popover and panel are sheets of the screen's width, laid
-  out at its real width. The strip is 34 px with a pal button first
+  out at its real width. The strip keeps its size, with a small pal button first
   (`opener`), since a phone has no shift P. A frame cannot see the host's
   safe area, its keyboard or its back button, so the host element does
   those: it sizes the frame to what the visual viewport shows, tells it the

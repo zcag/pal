@@ -41,21 +41,19 @@ html[data-embed="bar"] .pal-remote:not([data-full]) .pal-remote-sheet__card {
 html[data-embed="bar"] .pal-remote:not([data-full]) .pal-remote-sheet__card::before { display: none; }
 html[data-embed="bar"] .pal-remote:not([data-full]) [data-exiting] > .pal-remote-sheet__card { transform: none; opacity: 0; transition: opacity var(--pal-dur-fast) var(--pal-ease-in); }
 
-/* A finger: the strip a little taller, its items as tall as it, pal's own button first (embed-shell.ts TOUCH_STRIP_H). */
+/* A finger: the strip looks as it does under a mouse, each item taking taps over the strip's whole height. */
 @media (pointer: coarse) {
-  html[data-embed="bar"] .pal-remote__top { height: 34px; }
-  html[data-embed="bar"] .pal-remote__strip.g-bar { mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
-  html[data-embed="bar"] .pal-remote__items.g-mb { padding: 0 var(--pal-space-3) 0 0; }
-  html[data-embed="bar"] .pal-remote__item { height: 100%; padding: 0 9px; zoom: 1; opacity: 0.9; }
-  html[data-embed="bar"] .pal-remote__side { height: 100%; }
+  html[data-embed="bar"] .pal-remote__strip.g-bar { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  html[data-embed="bar"] .pal-remote__item { position: relative; }
+  html[data-embed="bar"] .pal-remote__item::after { content: ""; position: absolute; inset: -6px 0; }
 }
-.pal-remote__opener { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 100%; padding: 0; border: 0; border-radius: var(--pal-radius-control); background: transparent; color: var(--pal-fg-muted); cursor: pointer; }
+.pal-remote__opener { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 100%; padding: 0; border: 0; border-radius: var(--pal-radius-control); background: transparent; color: var(--pal-fg-muted); opacity: 0.78; cursor: pointer; }
 .pal-remote__opener:active { background: var(--pal-selection); }
-.pal-remote__opener svg { width: 20px; height: 20px; fill: currentColor; }
+.pal-remote__opener svg { width: 13px; height: 13px; fill: currentColor; }
 .pal-remote__mark { fill: var(--pal-accent); }
 
 /* On a phone the frame is the screen under the strip while a popover is open: the sheet of remote.css, which the strip stays above. */
-html[data-embed="bar"] .pal-remote[data-full] .pal-remote-sheet { top: 34px; }
+html[data-embed="bar"] .pal-remote[data-full] .pal-remote-sheet { top: 26px; }
 html[data-embed="bar"] .pal-remote[data-full] .pal-remote-sheet__card { max-height: calc(100% - 6px); }
 
 /* The strip's item picker (embed-picker.tsx), opened by a right-click on the strip. */
